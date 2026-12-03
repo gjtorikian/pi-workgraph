@@ -257,7 +257,7 @@ describe("planning phase edges", () => {
     expect(LEGAL.planning).toContain("implementing");
     expect(LEGAL.planning).toContain("escalated");
     // Planning is never a shortcut past the gate.
-    expect(LEGAL.planning).not.toContain("judging");
+    expect(LEGAL.planning).not.toContain("reviewing");
     expect(LEGAL.planning).not.toContain("accepted");
   });
 
@@ -265,7 +265,7 @@ describe("planning phase edges", () => {
     expect(isActivePhase("planning")).toBe(true);
   });
 
-  it("walks ready → planning → implementing, and rejects planning → judging", async () => {
+  it("walks ready → planning → implementing, and rejects planning → reviewing", async () => {
     const mock = makeMockPi();
     const graph = makeScratchGraph({ prefix: "planwalk" });
     try {
@@ -274,7 +274,7 @@ describe("planning phase edges", () => {
       await transition(graph.dir, id, "ready", "planning");
       expect(phaseOf(graph.showIssue(id))).toBe("planning");
       await expect(
-        transition(graph.dir, id, "planning", "judging"),
+        transition(graph.dir, id, "planning", "reviewing"),
       ).rejects.toThrow(LifecycleError);
       await transition(graph.dir, id, "planning", "implementing");
       expect(phaseOf(graph.showIssue(id))).toBe("implementing");

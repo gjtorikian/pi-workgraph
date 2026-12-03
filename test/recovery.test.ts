@@ -220,7 +220,7 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("startup reconciliation", () => {
-  it("re-adopts a live implementing run on `active` and drains it to judging with no duplicate run request", async () => {
+  it("re-adopts a live implementing run on `active` and drains it to reviewing with no duplicate run request", async () => {
     resetLeasesForTest();
     const graph = makeScratchGraph({ prefix: "rcvadopt", seed: 1 });
     const id = graph.seededIds[0]!;
@@ -249,13 +249,13 @@ describe("startup reconciliation", () => {
       expect(await auditCount(graph.dir, id, "re-adopted")).toBe(1);
 
       // The executor finishes: the completion flows through the NORMAL
-      // fenced handler and the issue drains to judging.
+      // fenced handler and the issue drains to reviewing.
       mock.events.emit(
         CH.runCompleted,
         completionFor({ runId: RUN, executionId: "pre-restart-exec-1", issueId: id, epoch: 1 }),
       );
       await mock.flushEvents();
-      expect(metadataOf(graph, id).workgraph_phase).toBe("judging");
+      expect(metadataOf(graph, id).workgraph_phase).toBe("reviewing");
       expect(await auditCount(graph.dir, id, "run-completed")).toBe(1);
       expect(fake.requests).toHaveLength(0); // still no re-dispatch
     } finally {
@@ -298,12 +298,12 @@ describe("startup reconciliation", () => {
       const report = await coordinator.reconcile(ectx.ctx);
       expect(report.completed).toEqual([id]);
       expect(report.abandoned).toEqual([]);
-      // One code path: the same run-completed audit + judging transition
+      // One code path: the same run-completed audit + reviewing transition
       // a live completion produces (then parked — nothing offers reviewer).
-      expect(metadataOf(graph, id).workgraph_phase).toBe("judging");
+      expect(metadataOf(graph, id).workgraph_phase).toBe("reviewing");
       expect(await auditCount(graph.dir, id, "run-completed")).toBe(1);
       expect(heldLeases(graph.dir)).toHaveLength(1);
-      expect(coordinator.current()?.phase).toBe("judging");
+      expect(coordinator.current()?.phase).toBe("reviewing");
     } finally {
       fake.uninstall();
       await coordinator.teardown(ectx.ctx);
@@ -340,7 +340,7 @@ describe("startup reconciliation", () => {
       mock.events.emit(CH.runCompleted, completion);
       mock.events.emit(CH.runCompleted, { ...completion, ...newEnvelope() });
       await mock.flushEvents();
-      expect(metadataOf(graph, id).workgraph_phase).toBe("judging");
+      expect(metadataOf(graph, id).workgraph_phase).toBe("reviewing");
       expect(await auditCount(graph.dir, id, "run-completed")).toBe(1);
     } finally {
       fake.uninstall();
@@ -532,13 +532,13 @@ describe("startup reconciliation", () => {
     }
   }, 30_000);
 
-  it("restart mid-judging: the author is reconstructed from the durable trail and the reviewer flow resumes to acceptance", async () => {
+  it("restart mid-reviewing: the author is reconstructed from the durable trail and the reviewer flow resumes to acceptance", async () => {
     resetLeasesForTest();
     const graph = makeScratchGraph({ prefix: "rcvjudge", seed: 1 });
     const id = graph.seededIds[0]!;
 
     // ---- life before the crash: a REAL coordinator drives the issue to
-    // parked-in-judging (implementer-only executor, nothing offers review).
+    // parked-in-reviewing (implementer-only executor, nothing offers review).
     const first = makeHarness();
     const fakeA = installFakeExecutor(first.mock.events, {
       roleScripts: {
@@ -548,7 +548,7 @@ describe("startup reconciliation", () => {
     const ectx1 = makeEventContext(graph.dir);
     await settle(first.mock, ectx1.ctx);
     await first.mock.flushEvents();
-    expect(metadataOf(graph, id).workgraph_phase).toBe("judging");
+    expect(metadataOf(graph, id).workgraph_phase).toBe("reviewing");
     const runId = String(metadataOf(graph, id).workgraph_workflow_run_id);
     fakeA.uninstall();
 
@@ -601,12 +601,12 @@ describe("startup reconciliation", () => {
     }
   }, 60_000);
 
-  it("a reconciliation an invalid policy stopped runs on the first tick after it is fixed: the judging run is re-adopted and reviewed", async () => {
+  it("a reconciliation an invalid policy stopped runs on the first tick after it is fixed: the reviewing run is re-adopted and reviewed", async () => {
     resetLeasesForTest();
     const graph = makeScratchGraph({ prefix: "rcvowed", seed: 1 });
     const id = graph.seededIds[0]!;
 
-    // ---- life before the crash: parked in judging, as above.
+    // ---- life before the crash: parked in reviewing, as above.
     const first = makeHarness();
     const fakeA = installFakeExecutor(first.mock.events, {
       roleScripts: {
@@ -616,7 +616,7 @@ describe("startup reconciliation", () => {
     const ectx1 = makeEventContext(graph.dir);
     await settle(first.mock, ectx1.ctx);
     await first.mock.flushEvents();
-    expect(metadataOf(graph, id).workgraph_phase).toBe("judging");
+    expect(metadataOf(graph, id).workgraph_phase).toBe("reviewing");
     fakeA.uninstall();
     resetLeasesForTest();
 
@@ -678,15 +678,15 @@ describe("startup reconciliation", () => {
     }
   }, 60_000);
 
-  it("a judging run with NO reconstructable author parks with the heartbeat instead of judging blind", async () => {
+  it("a reviewing run with NO reconstructable author parks with the heartbeat instead of reviewing blind", async () => {
     resetLeasesForTest();
     const graph = makeScratchGraph({ prefix: "rcvpark", seed: 1 });
     const id = graph.seededIds[0]!;
     const RUN = "workgraph-run/rcv-park-1";
-    // Stamped straight into judging with no run-completed audit trail.
+    // Stamped straight into reviewing with no run-completed audit trail.
     stampDeadRun(graph, id, {
       runId: RUN,
-      phase: "judging",
+      phase: "reviewing",
       executorId: "fake-executor",
       executionId: "park-exec-1",
     });
@@ -702,7 +702,7 @@ describe("startup reconciliation", () => {
       // Parked: adopted and heartbeat-held, but NO review was requested —
       // there is no author record to judge against.
       expect(fake.requests).toHaveLength(0);
-      expect(metadataOf(graph, id).workgraph_phase).toBe("judging");
+      expect(metadataOf(graph, id).workgraph_phase).toBe("reviewing");
       expect(heldLeases(graph.dir)).toHaveLength(1);
       const comments = await listComments(graph.dir, id);
       const readopts = comments.filter((c) =>
@@ -805,14 +805,14 @@ describe("startup reconciliation", () => {
     }
   }, 30_000);
 
-  it("a run-completed audit with a garbled outcome is NOT trusted: the judging run parks instead of resuming", async () => {
+  it("a run-completed audit with a garbled outcome is NOT trusted: the reviewing run parks instead of resuming", async () => {
     resetLeasesForTest();
     const graph = makeScratchGraph({ prefix: "rcvbadout", seed: 1 });
     const id = graph.seededIds[0]!;
     const RUN = "workgraph-run/rcv-badout-1";
     stampDeadRun(graph, id, {
       runId: RUN,
-      phase: "judging",
+      phase: "reviewing",
       executorId: "fake-executor",
       executionId: "badout-exec-1",
     });
@@ -846,7 +846,7 @@ describe("startup reconciliation", () => {
       // Parked (heartbeat only): NO review was requested off the corrupted
       // trail, and the re-adoption is audited resumed:false.
       expect(fake.requests).toHaveLength(0);
-      expect(metadataOf(graph, id).workgraph_phase).toBe("judging");
+      expect(metadataOf(graph, id).workgraph_phase).toBe("reviewing");
       expect(heldLeases(graph.dir)).toHaveLength(1);
       const comments = await listComments(graph.dir, id);
       const readopts = comments.filter((c) =>
@@ -994,7 +994,7 @@ describe("graceful shutdown", () => {
     }
   }, 30_000);
 
-  it("shutdown releases parked-judging runs immediately — no cancel wait", async () => {
+  it("shutdown releases parked-reviewing runs immediately — no cancel wait", async () => {
     resetLeasesForTest();
     const graph = makeScratchGraph({ prefix: "rcvshpark", seed: 1 });
     const id = graph.seededIds[0]!;
@@ -1006,7 +1006,7 @@ describe("graceful shutdown", () => {
     try {
       await settle(mock, ectx.ctx);
       await mock.flushEvents();
-      expect(metadataOf(graph, id).workgraph_phase).toBe("judging");
+      expect(metadataOf(graph, id).workgraph_phase).toBe("reviewing");
 
       await coordinator.teardown(ectx.ctx);
       // A run parked in judgment has no in-flight execution to cancel.
@@ -1306,14 +1306,14 @@ describe("compaction run references", () => {
       issueId: "wg-9",
       title: "Recover the thing",
       workflowRunId: "workgraph-run/compact-1",
-      phase: "judging",
+      phase: "reviewing",
       attempt: 2,
       evidence: ["tests pass", "lint clean"],
     });
     expect(text.startsWith("User focus first.")).toBe(true);
     expect(text).toContain('wg-9 ("Recover the thing")');
     expect(text).toContain("workgraph-run/compact-1");
-    expect(text).toContain("phase judging");
+    expect(text).toContain("phase reviewing");
     expect(text).toContain("attempt 2");
     expect(text).toContain("tests pass; lint clean");
     // The issue-only shape (workgraph_claim fallback) stays run-free.
@@ -1354,12 +1354,12 @@ describe("compaction run references", () => {
       await settle(mock, ectx.ctx);
       await mock.flushEvents();
       const run = coordinator.current();
-      expect(run?.phase).toBe("judging"); // parked, lease heartbeat-held
+      expect(run?.phase).toBe("reviewing"); // parked, lease heartbeat-held
 
       const { takenOver } = await mock.simulateForcedCompaction(ectx.ctx);
       expect(takenOver).toBe(true);
       expect(instructions[0]).toContain(run!.workflowRunId);
-      expect(instructions[0]).toContain("phase judging");
+      expect(instructions[0]).toContain("phase reviewing");
       expect(instructions[0]).toContain(run!.issue.id);
     } finally {
       fake.uninstall();

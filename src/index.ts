@@ -142,7 +142,7 @@ export default function piWorkgraph(pi: ExtensionAPI): void {
   registerCompactionTakeover(pi, {
     getCurrent: (cwd) => {
       // The coordinator knows the in-flight run (active run first, else the
-      // latest run parked in judging) — the summary must retain its run id,
+      // latest run parked in reviewing) — the summary must retain its run id,
       // phase, attempt, and evidence refs, not just the issue title; fall
       // back to the held-lease registry for work the model claimed itself
       // via workgraph_claim.

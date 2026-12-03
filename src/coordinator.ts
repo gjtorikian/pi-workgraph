@@ -33,7 +33,7 @@
  *    IdentityProvider) — re-acquiring under a reused holder would be
  *    treated as a renewal (no epoch bump) and silently bypass fencing.
  *  - Reviewed/planned implementation completion transitions
- *    `workgraph_phase` to "judging"; a successful low-risk one-shot instead
+ *    `workgraph_phase` to "reviewing"; a successful low-risk one-shot instead
  *    follows the verification/acceptance tail directly. The judgment gate
  *    remains the reviewed/planned path to accepted+closed: independent
  *    review → policy application → bounded revisions → workflow promotion
@@ -53,7 +53,7 @@
  *    and again before the stamp, and a workspace that moved goes back
  *    through review. The stamp is written before finalization.
  *  - ONE ISSUE UNDER JUDGMENT PER SHARED CHECKOUT: while a run whose work
- *    sits in a non-isolated checkout is in judging or verifying, no new
+ *    sits in a non-isolated checkout is in reviewing or verifying, no new
  *    issue is claimed for a non-isolated executor in that checkout. The
  *    comparison above is against the live checkout, so a second issue's
  *    edits there would read as a change to the first.
@@ -493,7 +493,7 @@ export interface CoordinatorRun {
   workflowRunId: string;
   executorId: string;
   executionId?: string;
-  phase: "requested" | "accepted" | "judging" | "revising" | "verifying";
+  phase: "requested" | "accepted" | "reviewing" | "revising" | "verifying";
   /**
    * What the CURRENTLY in-flight primary run is for. `planner` and
    * `implementer` are the only values a supervised run takes: reviewer and
@@ -651,7 +651,7 @@ export interface CoordinatorController {
    */
   teardown(ctx?: ExtensionContext): Promise<void>;
   /** The in-flight run (compaction reads the issue title here): the active
-   *  run when one exists, else the most recent run parked in judging. */
+   *  run when one exists, else the most recent run parked in reviewing. */
   current(): CoordinatorRun | null;
   /** Timer liveness, for lifecycle tests. */
   timersActive(): { poll: boolean; heartbeat: boolean };
@@ -745,7 +745,7 @@ export function registerCoordinator(
     /** Completion-in-progress latch for the active run — set SYNCHRONOUSLY
      *  at handler entry so a concurrent duplicate performs zero writes. */
     completing: boolean;
-    /** Runs under judgment (judging/revising/verifying) or parked there:
+    /** Runs under judgment (reviewing/revising/verifying) or parked there:
      *  leases held and heartbeated until the gate resolves or shutdown. */
     judged: CoordinatorRun[];
     /** Judgment mailboxes, keyed by workflowRunId. */
@@ -766,7 +766,7 @@ export function registerCoordinator(
      *  `inFlightCounts`. */
     outcomes: Map<string, OutcomeLaunch>;
     /** Judgments an invalid config stopped, keyed by workflowRunId: the run
-     *  and the result it was judging. The first tick whose config resolves
+     *  and the result it was reviewing. The first tick whose config resolves
      *  resumes them (`resumeStalledJudgments`). */
     stalledJudgments: Map<
       string,
@@ -1544,7 +1544,7 @@ export function registerCoordinator(
     run: CoordinatorRun,
     mode: GateModeT,
     attempt: number,
-    phase: "implementing" | "judging",
+    phase: "implementing" | "reviewing",
   ): Promise<
     | { kind: "continue" }
     | { kind: "stop" }
@@ -2623,7 +2623,7 @@ export function registerCoordinator(
       actor: run.actor.bdActor,
       summary: `one-shot implementation completed by ${run.executorId}`,
     });
-    // TREE BINDING for one-shot work. There is no judging phase and no
+    // TREE BINDING for one-shot work. There is no reviewing phase and no
     // judgment loop here, so the gate is decided where the work lands: in
     // `verifying`, on the frozen bar. Then the stamp, BEFORE finalization,
     // exactly as on the reviewed path: written whenever a gate that feeds
@@ -2858,7 +2858,7 @@ export function registerCoordinator(
         );
       }
 
-      // Fenced: record the evidence, transition to judging (guarded CAS,
+      // Fenced: record the evidence, transition to reviewing (guarded CAS,
       // stamping the author's reported provenance in the SAME write), KEEP
       // the lease, and hand the run to the judgment gate.
       await recordLeaseEvent(
@@ -2927,7 +2927,7 @@ export function registerCoordinator(
             run.cwd,
             run.lease.issueId,
             "implementing",
-            "judging",
+            "reviewing",
             {
               fields: {
                 ...bindingFields,
@@ -2950,18 +2950,18 @@ export function registerCoordinator(
           }
           throw e;
         }
-        // POST-COMMIT: the judging transition just resolved.
+        // POST-COMMIT: the reviewing transition just resolved.
         emitActivity({
           kind: "transition",
           issueId: run.lease.issueId,
-          phase: "judging",
+          phase: "reviewing",
           workflowRunId: run.workflowRunId,
           actor: run.actor.bdActor,
           summary: `implementation completed (${msg.outcome}) by ${run.executorId}`,
         });
         run.executionId = msg.executionId;
         run.evidence = [...msg.evidence];
-        run.phase = "judging";
+        run.phase = "reviewing";
         state.judged.push(run);
         state.inboxes.set(run.workflowRunId, {
           messages: [],
@@ -3850,7 +3850,7 @@ export function registerCoordinator(
   /** Park an explicit question without sending unfinished work for review. */
   async function requestDecision(
     run: CoordinatorRun,
-    phase: "planning" | "implementing" | "judging" | "revising" | "verifying",
+    phase: "planning" | "implementing" | "reviewing" | "revising" | "verifying",
     completion: RunCompletedT,
   ): Promise<void> {
     const stopped =
@@ -3918,7 +3918,7 @@ export function registerCoordinator(
     const decisionId = `guard-${runKey(run.workflowRunId)}-${run.attempt}`;
     const saved = await escalateRun(
       run,
-      "judging",
+      "reviewing",
       `Needs your decision: ${question}`,
       {
         workgraph_decision_pending: true,
@@ -3950,7 +3950,7 @@ export function registerCoordinator(
   /** Escalate with a guarded phase write, audit, lease release, and blocked status. */
   async function escalateRun(
     run: CoordinatorRun,
-    expect: "planning" | "implementing" | "judging" | "revising" | "verifying",
+    expect: "planning" | "implementing" | "reviewing" | "revising" | "verifying",
     reason: string,
     fields: Record<string, MetadataValue> = {},
   ): Promise<boolean> {
@@ -4019,10 +4019,10 @@ export function registerCoordinator(
   ): Promise<void> {
     const cur = await show(run.cwd, run.lease.issueId);
     const actual = phaseOf(cur);
-    if (actual !== "judging") {
+    if (actual !== "reviewing") {
       throw new LifecycleError(
         run.lease.issueId,
-        "judging",
+        "reviewing",
         actual,
         "ready",
         "phase changed underneath workflow promotion",
@@ -4081,7 +4081,7 @@ export function registerCoordinator(
    *    never relaunches a revision: reviewed work is promoted to planned,
    *    planned work escalates;
    *  - `maxRevisions` (from the frozen bar) bounds the rounds the same way;
-   *  - otherwise judging → revising, and one revision run.
+   *  - otherwise reviewing → revising, and one revision run.
    *
    * A GUARD ROUND (`guard` set) is outside `maxRevisions` on both sides: it
    * starts whatever the count is, and the rounds a guard started are taken
@@ -4089,7 +4089,7 @@ export function registerCoordinator(
    * `guard.spent`: the guards that have now had their one round, written
    * with the transition so a transition that loses its race spends nothing.
    *
-   * Returns the revision's completion with the run back in `judging`, or
+   * Returns the revision's completion with the run back in `reviewing`, or
    * undefined when the run stopped (promoted, escalated, parked, aborted).
    */
   async function reviseAfterBlock(
@@ -4115,7 +4115,7 @@ export function registerCoordinator(
       }
       await escalateRun(
         run,
-        "judging",
+        "reviewing",
         "repeated blocking-finding fingerprint on an unchanged artifact digest",
         { [WORKGRAPH_LAST_VERDICT_KEY]: summary },
       );
@@ -4134,7 +4134,7 @@ export function registerCoordinator(
       }
       await escalateRun(
         run,
-        "judging",
+        "reviewing",
         `maxRevisions (${maxRevisions}) exhausted`,
         {
           [WORKGRAPH_LAST_VERDICT_KEY]: summary,
@@ -4144,7 +4144,7 @@ export function registerCoordinator(
       return undefined;
     }
     try {
-      await transition(run.cwd, run.lease.issueId, "judging", "revising", {
+      await transition(run.cwd, run.lease.issueId, "reviewing", "revising", {
         fields: {
           [WORKGRAPH_ATTEMPT_KEY]: String(attempt + 1),
           [WORKGRAPH_FAILURE_FINGERPRINT_KEY]: fingerprint,
@@ -4163,7 +4163,7 @@ export function registerCoordinator(
       }
       throw e;
     }
-    // POST-COMMIT: the findings-driven judging→revising resolved.
+    // POST-COMMIT: the findings-driven reviewing→revising resolved.
     emitActivity({
       kind: "verdict",
       issueId: run.lease.issueId,
@@ -4177,7 +4177,7 @@ export function registerCoordinator(
     if (guard !== undefined) run.guardRounds = (run.guardRounds ?? 0) + 1;
     const revision = await runRevision(run, box, verdict, attempt + 1);
     if (revision === "aborted" || revision === "parked") return undefined;
-    run.phase = "judging";
+    run.phase = "reviewing";
     return revision;
   }
 
@@ -4324,7 +4324,7 @@ export function registerCoordinator(
     }
     // A revision is a new result: snapshot it before the audit, as the
     // implementation's completion handler does, and write its keys in the
-    // revising → judging transition below.
+    // revising → reviewing transition below.
     const bindingFields =
       completion.decisionQuestion || completion.executionError
         ? {}
@@ -4364,10 +4364,10 @@ export function registerCoordinator(
       );
       return "aborted";
     }
-    // revising → judging: any outcome is judged — the reviewer sees
+    // revising → reviewing: any outcome is judged — the reviewer sees
     // failures too; the gate, not the implementer, decides what they mean.
     try {
-      await transition(run.cwd, run.lease.issueId, "revising", "judging", {
+      await transition(run.cwd, run.lease.issueId, "revising", "reviewing", {
         fields: {
           ...bindingFields,
           [WORKGRAPH_AUTHOR_PROVENANCE_KEY]: JSON.stringify(
@@ -4384,11 +4384,11 @@ export function registerCoordinator(
       }
       throw e;
     }
-    // POST-COMMIT: the revising→judging transition resolved.
+    // POST-COMMIT: the revising→reviewing transition resolved.
     emitActivity({
       kind: "transition",
       issueId: run.lease.issueId,
-      phase: "judging",
+      phase: "reviewing",
       workflowRunId: run.workflowRunId,
       actor: run.actor.bdActor,
       summary: `revision completed (${completion.outcome}) by ${revisor.executorId}`,
@@ -4778,7 +4778,7 @@ export function registerCoordinator(
   }
 
   /**
-   * The judgment gate's pass tail: judging → verifying → (finalization) →
+   * The judgment gate's pass tail: reviewing → verifying → (finalization) →
    * accepted → closed, releasing the run. Reached two ways, which is why it
    * is its own function: the review gate passed (a clean verdict, advisory
    * findings only, or blocking findings under `observe`), or the review gate
@@ -4807,7 +4807,7 @@ export function registerCoordinator(
     const stamps =
       bindingMode !== "off" || run.bar.policy.gates.check !== "off";
     try {
-      await transition(run.cwd, run.lease.issueId, "judging", "verifying", {
+      await transition(run.cwd, run.lease.issueId, "reviewing", "verifying", {
         fields: { [WORKGRAPH_LAST_VERDICT_KEY]: summary },
         actor: run.actor.bdActor,
       });
@@ -5267,7 +5267,7 @@ export function registerCoordinator(
       await judgeInner(run, implementation);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      logSkipOnce(`judgment failed for ${run.lease.issueId}: ${msg}`);
+      logSkipOnce(`review failed for ${run.lease.issueId}: ${msg}`);
     }
   }
 
@@ -5281,7 +5281,7 @@ export function registerCoordinator(
     if (implementation.executionError) {
       await escalateRun(
         run,
-        "judging",
+        "reviewing",
         completionFailure("implementer", implementation),
       );
       return;
@@ -5323,10 +5323,10 @@ export function registerCoordinator(
     for (;;) {
       if (box.closed) return; // teardown
       // Throws on an invalid policy: judge() logs the message and the run
-      // stays parked in judging under its lease. Work is never judged while
+      // stays parked in reviewing under its lease. Work is never judged while
       // the configuration does not validate, even though every decision
       // below reads the FROZEN bar and not this config. The run and the
-      // result it was judging are remembered, so the first tick whose config
+      // result it was reviewing are remembered, so the first tick whose config
       // resolves judges it again (`resumeStalledJudgments`).
       let config: WorkgraphConfig;
       try {
@@ -5371,7 +5371,7 @@ export function registerCoordinator(
           bindingRecordedFor = key;
           const blocked = await evaluateBinding(run, bindingMode, attempt);
           if (blocked !== undefined) {
-            await escalateRun(run, "judging", blocked);
+            await escalateRun(run, "reviewing", blocked);
             return;
           }
         }
@@ -5382,7 +5382,7 @@ export function registerCoordinator(
       // whose check failed costs no review. Once per result tree. ----
       if (checkMode !== "off" && checkRecordedFor !== resultKey()) {
         const before = boundTreeOf(run);
-        const checked = await evaluateCheck(run, checkMode, attempt, "judging");
+        const checked = await evaluateCheck(run, checkMode, attempt, "reviewing");
         if (checked.kind === "stop") return; // escalated, or no longer held
         if (box.closed) return;
         checkRecordedFor = resultKey();
@@ -5401,7 +5401,7 @@ export function registerCoordinator(
           if (!("unknown" in base) && !base.passed) {
             await escalateRun(
               run,
-              "judging",
+              "reviewing",
               `the check already fails on the base tree: ${base.reason ?? "check failed"}${setupHint(run)}`,
               { [WORKGRAPH_LAST_VERDICT_KEY]: verdictSummary(failed) },
             );
@@ -5492,7 +5492,7 @@ export function registerCoordinator(
         if (reviewRetries > MAX_REVIEW_RETRIES) {
           await escalateRun(
             run,
-            "judging",
+            "reviewing",
             `review retries exhausted (${MAX_REVIEW_RETRIES}): workspace changed after the verdict`,
           );
           return "stop";
@@ -5541,7 +5541,7 @@ export function registerCoordinator(
         if (reviewRetries > MAX_REVIEW_RETRIES) {
           await escalateRun(
             run,
-            "judging",
+            "reviewing",
             `review retries exhausted (${MAX_REVIEW_RETRIES}): ${reason}`,
           );
           return "stop";
@@ -5562,7 +5562,7 @@ export function registerCoordinator(
           // so only a reported success is accepted (the one-shot rule).
           await escalateRun(
             run,
-            "judging",
+            "reviewing",
             `${completionFailure("implementer", author)}; the review gate is off, so nothing judges a reported ${author.outcome}`,
           );
           return;
@@ -5601,16 +5601,16 @@ export function registerCoordinator(
           // than accept non-independent judgment (decision log).
           await escalateRun(
             run,
-            "judging",
+            "reviewing",
             "no independent reviewer-capable executor remained",
           );
           return;
         }
         // The DEFAULT production path until phase 5: nothing offers the
-        // reviewer role. Park in judging — the lease keeps heartbeating
+        // reviewer role. Park in reviewing — the lease keeps heartbeating
         // (sweep-safe), teardown still releases it.
         logSkipOnce(
-          `no reviewer-capable executor — ${run.lease.issueId} parked in judging`,
+          `no reviewer-capable executor — ${run.lease.issueId} waits in reviewing`,
         );
         return;
       }
@@ -5710,13 +5710,13 @@ export function registerCoordinator(
       }
 
       if (completion.decisionQuestion) {
-        await requestDecision(run, "judging", completion);
+        await requestDecision(run, "reviewing", completion);
         return;
       }
       if (completion.outcome !== "success" || completion.executionError) {
         await escalateRun(
           run,
-          "judging",
+          "reviewing",
           completionFailure("reviewer", completion),
         );
         return;
@@ -5748,7 +5748,7 @@ export function registerCoordinator(
         if (reviewRetries > MAX_REVIEW_RETRIES) {
           await escalateRun(
             run,
-            "judging",
+            "reviewing",
             `review retries exhausted (${MAX_REVIEW_RETRIES}) without a parseable verdict: ${detail}${completion.evidence.length ? `; executor evidence: ${completion.evidence.join("; ").slice(0, 1500)}` : ""}`,
           );
           return;
@@ -5818,7 +5818,7 @@ export function registerCoordinator(
         if (!(e instanceof VerdictWriteError)) throw e;
         await escalateRun(
           run,
-          "judging",
+          "reviewing",
           `verdict record could not be written: ${e.detail}`,
         );
         return;
@@ -5994,7 +5994,7 @@ export function registerCoordinator(
           if (downgrades > 0) {
             await escalateRun(
               run,
-              "judging",
+              "reviewing",
               `recheck record could not be written: ${e.detail}`,
             );
             return;
@@ -6082,7 +6082,7 @@ export function registerCoordinator(
         if (reviewRetries > MAX_REVIEW_RETRIES) {
           await escalateRun(
             run,
-            "judging",
+            "reviewing",
             `criteria unanswered after ${reviewRetries} reviews: ${ids}; set gates.criteria-evidence to observe to close without the answers`,
             { [WORKGRAPH_LAST_VERDICT_KEY]: summary },
           );
@@ -6831,7 +6831,7 @@ export function registerCoordinator(
       // Redispatchability reset BEFORE the release (sweep.ts discipline):
       // releasing while `workgraph_phase` is still an in-flight work phase
       // strands the issue — claiming takes phase "ready" only, and with
-      // the lease gone the TTL sweep can never reclaim it either. Judging
+      // the lease gone the TTL sweep can never reclaim it either. Reviewing
       // and verifying keep their phase: reconciliation resumes those from
       // the durable trail, and a reset would discard the review state.
       // Fenced by the same epoch+holder releaseLease is about to verify;
@@ -7190,7 +7190,7 @@ export function registerCoordinator(
             // Terminal-during-downtime: adopt, then feed the embedded
             // completion through the NORMAL fenced handler — one code
             // path, no recovery special-casing. The handler owns all
-            // further state (judging transition, judgment gate, drops).
+            // further state (reviewing transition, judgment gate, drops).
             const run = makeRun(await adoptBar(), "accepted");
             trackLease(ctx.cwd, lease, actor);
             state.active = run;
@@ -7220,19 +7220,19 @@ export function registerCoordinator(
               actor.bdActor,
             );
           }
-        } else if (phase === "judging") {
-          // One run holds through judgment (decision log), so judging runs
+        } else if (phase === "reviewing") {
+          // One run holds through judgment (decision log), so reviewing runs
           // must reconnect too. The author completion is rebuilt from the
           // durable trail (run-completed audit + provenance metadata); with
           // it the reviewer flow RESUMES — without it the run parks
-          // (heartbeat only) rather than judging blind.
+          // (heartbeat only) rather than reviewing blind.
           const author = await reconstructAuthorCompletion(
             ctx.cwd,
             cur,
             lease,
             nowFn,
           );
-          const run = makeRun(await adoptBar(), "judging");
+          const run = makeRun(await adoptBar(), "reviewing");
           // Workspace path, base and result tree, rebuilt from the trail:
           // the claim-wait rule needs the path, the gate needs the trees.
           applyBinding(run, await reconstructBinding(ctx.cwd, cur));
@@ -7252,7 +7252,7 @@ export function registerCoordinator(
             {
               workflowRunId,
               executorId,
-              phase: "judging",
+              phase: "reviewing",
               resumed: author !== undefined,
             },
             actor.bdActor,
@@ -7282,11 +7282,11 @@ export function registerCoordinator(
           applyBinding(run, await reconstructBinding(ctx.cwd, cur));
           // A revising run's recorded execution IS a revision execution
           // bound at its accept (the revising→revising self edge) and never
-          // completed (completion would have transitioned to judging) — it
+          // completed (completion would have transitioned to reviewing) — it
           // may still be mutating, so graceful shutdown must cancel/abandon
           // it, never release blind. Verifying runs carry no live
           // execution: their recorded id already completed to reach
-          // judging. Offer flags default conservatively above (isolated,
+          // reviewing. Offer flags default conservatively above (isolated,
           // no cancellation → abandon-to-TTL) when the executor is absent.
           if (phase === "revising" && run.executionId !== undefined) {
             run.revisionInFlight = true;

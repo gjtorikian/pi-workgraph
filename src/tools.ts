@@ -458,7 +458,7 @@ export function registerWorkgraphTools(pi: ExtensionAPI): void {
         );
       }
       // THE JUDGMENT GATE (a code check, not prompt text): only accepted
-      // work closes here. Successful implementation transitions to judging
+      // work closes here. Successful implementation transitions to reviewing
       // and is closed by the coordinator's policy-approved tail — an
       // implementer close pre-acceptance is rejected even when it holds a
       // perfectly valid lease. Phase-less issues (legacy or self-claimed)
@@ -727,7 +727,7 @@ export function registerWorkgraphTools(pi: ExtensionAPI): void {
       await prepareHeld(ctx);
       const actor = defaultLeaseActor();
       // A release of a lifecycle-v1 issue also resets the phase to draft:
-      // without it the phase would stay wherever the run left it (judging,
+      // without it the phase would stay wherever the run left it (reviewing,
       // escalated, ...), workgraph_approve would refuse it, and the
       // coordinator would never claim it — stranded outside the tool
       // surface. Read the prior phase first so the reset is audited.

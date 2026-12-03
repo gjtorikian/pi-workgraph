@@ -212,11 +212,11 @@ describe("lifecycle transitions", () => {
         to: Parameters<typeof transition>[3],
       ][] = [
         ["ready", "implementing"],
-        ["implementing", "judging"],
-        ["judging", "revising"],
+        ["implementing", "reviewing"],
+        ["reviewing", "revising"],
         ["revising", "revising"], // new execution accepted
-        ["revising", "judging"], // implementation completed
-        ["judging", "verifying"],
+        ["revising", "reviewing"], // implementation completed
+        ["reviewing", "verifying"],
         ["verifying", "accepted"],
       ];
       for (const [from, to] of walk) {
@@ -256,10 +256,10 @@ describe("lifecycle transitions", () => {
       await expect(
         transition(graph.dir, id, "implementing", "accepted"),
       ).rejects.toThrow(LifecycleError);
-      // judging → accepted skips verification.
-      graph.op(["update", id, "--set-metadata", "workgraph_phase=judging"]);
+      // reviewing → accepted skips verification.
+      graph.op(["update", id, "--set-metadata", "workgraph_phase=reviewing"]);
       await expect(
-        transition(graph.dir, id, "judging", "accepted"),
+        transition(graph.dir, id, "reviewing", "accepted"),
       ).rejects.toThrow(LifecycleError);
       // accepted is terminal as a phase (close is a status change).
       graph.op(["update", id, "--set-metadata", "workgraph_phase=accepted"]);
@@ -270,7 +270,7 @@ describe("lifecycle transitions", () => {
       // (compat claim), never mid-lifecycle.
       const legacy = graph.createIssue("legacy mid-entry");
       await expect(
-        transition(graph.dir, legacy, undefined, "judging"),
+        transition(graph.dir, legacy, undefined, "reviewing"),
       ).rejects.toThrow(LifecycleError);
       // Nothing above wrote a phase to the legacy issue.
       expect(phaseOf(graph.showIssue(legacy))).toBeUndefined();
@@ -290,13 +290,13 @@ describe("lifecycle transitions", () => {
         "--set-metadata",
         "workgraph_lifecycle_version=1",
         "--set-metadata",
-        "workgraph_phase=judging", // a concurrent writer got here first
+        "workgraph_phase=reviewing", // a concurrent writer got here first
       ]);
       await expect(
-        transition(graph.dir, id, "implementing", "judging"),
+        transition(graph.dir, id, "implementing", "reviewing"),
       ).rejects.toThrow(LifecycleError);
       // No partial metadata landed.
-      expect(phaseOf(graph.showIssue(id))).toBe("judging");
+      expect(phaseOf(graph.showIssue(id))).toBe("reviewing");
       expect(metadataOf(graph, id)[WORKGRAPH_ATTEMPT_KEY]).toBeUndefined();
     } finally {
       graph.cleanup();
@@ -314,12 +314,12 @@ describe("lifecycle transitions", () => {
         "--set-metadata",
         "workgraph_lifecycle_version=1",
         "--set-metadata",
-        "workgraph_phase=judging",
+        "workgraph_phase=reviewing",
       ]);
-      await escalate(graph.dir, id, "judging");
+      await escalate(graph.dir, id, "reviewing");
       expect(phaseOf(graph.showIssue(id))).toBe("escalated");
       // Escalated is terminal: the stale expect now loses the CAS.
-      await expect(escalate(graph.dir, id, "judging")).rejects.toThrow(
+      await expect(escalate(graph.dir, id, "reviewing")).rejects.toThrow(
         LifecycleError,
       );
       // Non-active phases never escalate at all (a runtime guard — the
@@ -598,7 +598,7 @@ describe("judgment gate flows", () => {
     }
   }, 60_000);
 
-  it("blocking findings then a clean verdict: revising → judging → accepted and closed", async () => {
+  it("blocking findings then a clean verdict: revising → reviewing → accepted and closed", async () => {
     resetLeasesForTest();
     const graph = makeScratchGraph({ prefix: "jgrev", seed: 1 });
     const id = graph.seededIds[0]!;
@@ -832,7 +832,7 @@ describe("approved-only claiming", () => {
     const approved = graph.seededIds[1]!;
     approve(graph, approved); // the other seed stays legacy
     const { mock, coordinator } = makeHarness();
-    // Implementer-only: the run parks in judging (the default production
+    // Implementer-only: the run parks in reviewing (the default production
     // path until phase 5) — which is exactly the state we assert.
     const fake = installFakeExecutor(mock.events, {
       roles: ["implementer"],
@@ -848,7 +848,7 @@ describe("approved-only claiming", () => {
       const shown = graph.showIssue(approved);
       expect(shown.status).toBe("in_progress");
       const metadata = metadataOf(graph, approved);
-      expect(metadata[WORKGRAPH_PHASE_KEY]).toBe("judging");
+      expect(metadata[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
       expect(Number(metadata[WORKGRAPH_ATTEMPT_KEY])).toBe(1);
       expect(graph.showIssue(graph.seededIds[0]!).status).toBe("open");
 
@@ -860,9 +860,9 @@ describe("approved-only claiming", () => {
       expect(claims[0]!.issueId).toBe(approved);
       expect(log.some((e) => e.op === "overwriteAssignee")).toBe(false);
 
-      // Parked in judging with the lease heartbeat-held until shutdown.
+      // Parked in reviewing with the lease heartbeat-held until shutdown.
       expect(heldLeases(graph.dir)).toHaveLength(1);
-      expect(coordinator.current()?.phase).toBe("judging");
+      expect(coordinator.current()?.phase).toBe("reviewing");
       await coordinator.teardown(ectx.ctx);
       expect(heldLeases(graph.dir)).toHaveLength(0);
     } finally {

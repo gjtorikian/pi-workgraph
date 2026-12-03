@@ -69,7 +69,7 @@ const PHASES: readonly WorkgraphPhase[] = [
   "planning",
   "plan_review",
   "implementing",
-  "judging",
+  "reviewing",
   "revising",
   "verifying",
   "accepted",
@@ -96,9 +96,9 @@ export const LEGAL: Record<WorkgraphPhase, readonly WorkgraphPhase[]> = {
   plan_review: ["ready"],
   // One-shot success skips judgment but still passes through the explicit
   // verification/acceptance tail before close.
-  implementing: ["judging", "verifying", "revising", "escalated"],
-  judging: ["revising", "verifying"],
-  revising: ["revising", "judging"], // new execution accepted; implementation completed
+  implementing: ["reviewing", "verifying", "revising", "escalated"],
+  reviewing: ["revising", "verifying"],
+  revising: ["revising", "reviewing"], // new execution accepted; implementation completed
   verifying: ["accepted", "revising", "escalated"],
   accepted: [], // → store close, not a phase change
   escalated: [], // human override / re-approve path
@@ -116,20 +116,20 @@ const LEGACY_ENTRY: readonly WorkgraphPhase[] = ["ready", "implementing"];
 const ACTIVE_PHASES: readonly WorkgraphPhase[] = [
   "planning",
   "implementing",
-  "judging",
+  "reviewing",
   "revising",
   "verifying",
 ];
 
 /** Whether a phase has a live workflow attached (planning/implementing/
- *  judging/revising/verifying) — the sweep's reclaim resets exactly these
+ *  reviewing/revising/verifying) — the sweep's reclaim resets exactly these
  *  back to `ready` so a reclaimed issue is redispatchable (phase 4). A
  *  planner run holds a lease like any other, so a crashed planner must
  *  reclaim on the same path; leaving `planning` out would strand the issue
  *  in a phase nothing sweeps. */
 export function isActivePhase(
   phase: WorkgraphPhase | undefined,
-): phase is "planning" | "implementing" | "judging" | "revising" | "verifying" {
+): phase is "planning" | "implementing" | "reviewing" | "revising" | "verifying" {
   return phase !== undefined && ACTIVE_PHASES.includes(phase);
 }
 
@@ -167,12 +167,31 @@ export class LifecycleError extends Error {
 // Metadata readers — normalize, never trust (the lease-accessor pattern).
 // ---------------------------------------------------------------------------
 
+/**
+ * Names a phase was stored under before, by the name that replaced it. The
+ * review phase was first stored as `judging`. An issue that still carries a
+ * former name reads as the current one, so no store has to be rewritten: the
+ * next transition writes the current name.
+ */
+const FORMER_PHASE_NAMES: ReadonlyMap<string, WorkgraphPhase> = new Map([
+  ["judging", "reviewing"],
+]);
+
+/**
+ * A stored phase name as this version knows it: a current name as it is, a
+ * former name as the one that replaced it, anything else as undefined.
+ */
+export function currentPhaseName(raw: unknown): WorkgraphPhase | undefined {
+  if (typeof raw !== "string") return undefined;
+  const name = FORMER_PHASE_NAMES.get(raw) ?? raw;
+  return (PHASES as readonly string[]).includes(name)
+    ? (name as WorkgraphPhase)
+    : undefined;
+}
+
 /** The issue's lifecycle phase; undefined = legacy (no phase metadata). */
 export function phaseOf(issue: WorkIssue): WorkgraphPhase | undefined {
-  const raw = issue.metadata?.[WORKGRAPH_PHASE_KEY];
-  return typeof raw === "string" && (PHASES as readonly string[]).includes(raw)
-    ? (raw as WorkgraphPhase)
-    : undefined;
+  return currentPhaseName(issue.metadata?.[WORKGRAPH_PHASE_KEY]);
 }
 
 /** The issue's lifecycle schema version; undefined = legacy. */

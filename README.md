@@ -167,7 +167,7 @@ pi --workgraph-dispatch=false
 ready ──claim (planner)──► planning ──plan recorded──► plan_review
                                                           │ lease released
           workgraph_approve_plan approve ◄────────────────┤
-          ready (plan approved) ──claim (implementer, plan attached)──► implementing → judging → …
+          ready (plan approved) ──claim (implementer, plan attached)──► implementing → reviewing → …
           workgraph_approve_plan reject + feedback ◄──────┘
           ready ──claim (planner, feedback attached)──► planning → plan_review …
 ```
@@ -701,13 +701,13 @@ as a `workgraph-proof stamp-amended {json}` comment and in
 run again on that tree, and that can: see [The check](#the-check).
 
 **One issue under review per shared checkout.** While an issue whose work
-sits in a non-isolated checkout is in `judging` or `verifying`, the
+sits in a non-isolated checkout is in `reviewing` or `verifying`, the
 coordinator does not claim another issue for a non-isolated executor in
 that checkout. The comparisons above are against the live checkout, so a
 second issue's edits there would read as a change to the first. In-session
 work is therefore reviewed one issue at a time. The log line `workspace
 under review: <issue id>` names the issue in the way. An issue parked in
-`judging` because nothing offers the `reviewer` role holds the checkout
+`reviewing` because nothing offers the `reviewer` role holds the checkout
 until a reviewer appears or you release it with `workgraph_override`.
 Isolated executors are never held by this rule. With `planApproval:
 "auto"` a plan flows straight to its implementer under the same claim, so
@@ -1541,7 +1541,7 @@ issue metadata:
 | Key                             | Meaning                                                                                                                     |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `workgraph_lifecycle_version`   | Lifecycle schema version, initially `1`                                                                                     |
-| `workgraph_phase`               | `draft`, `ready`, `planning`, `plan_review`, `implementing`, `judging`, `revising`, `verifying`, `accepted`, or `escalated` |
+| `workgraph_phase`               | `draft`, `ready`, `planning`, `plan_review`, `implementing`, `reviewing`, `revising`, `verifying`, `accepted`, or `escalated` |
 | `workgraph_workflow_run_id`     | Stable ID covering planning, implementation, and all judgment/revision attempts for one claim                               |
 | `workgraph_executor_id`         | Selected executor adapter                                                                                                   |
 | `workgraph_attempt`             | Current implementation/revision attempt number                                                                              |
@@ -1574,6 +1574,11 @@ issue metadata:
 | `workgraph_outcome_execution_id` | The execution of the outcome step launched for the latest close                                                            |
 | `workgraph_outcome_deadline`    | ISO time after which a pending outcome is recorded as `unknown`                                                             |
 
+The review phase was first stored as `judging`. An issue that still carries
+that name reads as `reviewing`, and its next transition writes the new name,
+so no store needs a rewrite. A version of pi-workgraph from before the
+rename does not know `reviewing`: run one version against a store.
+
 The seven tree keys, the three check keys, the four guard keys and the
 four outcome keys are scalar strings (see [Tree binding](#tree-binding)). A
 cleared key holds an empty string. The guard keys outlive a claim; only an
@@ -1592,19 +1597,19 @@ planning --plan accepted (plan approval auto)--> implementing
 planning --failed/invalid plan--> escalated
 implementing --oneshot success--> verifying --> accepted --> closed
 implementing --oneshot failure/blocked--> ready (promoted to reviewed)
-implementing --implementation completed--> judging
+implementing --implementation completed--> reviewing
 implementing --failed/blocked--> revising | escalated
-judging --review gate blocks (enforce, a reviewer blocker left after the citation check and the recheck)--> revising
-judging --criteria-evidence gate blocks (enforce, an unmet criterion)--> revising
-judging --criteria-evidence gate blocks (enforce, a criterion unanswered)--> judging (reviewed again, then escalated)
-judging --both gates pass (or observe)--> verifying
-judging --review gate off (no review requested)--> verifying
-judging --verdict record could not be written--> escalated
-judging --tree-binding gate blocks (enforce, no base or result tree)--> escalated
-judging --workspace changed during review, during the blocker recheck, or after the verdict--> judging (new result tree, reviewed again)
+reviewing --review gate blocks (enforce, a reviewer blocker left after the citation check and the recheck)--> revising
+reviewing --criteria-evidence gate blocks (enforce, an unmet criterion)--> revising
+reviewing --criteria-evidence gate blocks (enforce, a criterion unanswered)--> reviewing (reviewed again, then escalated)
+reviewing --both gates pass (or observe)--> verifying
+reviewing --review gate off (no review requested)--> verifying
+reviewing --verdict record could not be written--> escalated
+reviewing --tree-binding gate blocks (enforce, no base or result tree)--> escalated
+reviewing --workspace changed during review, during the blocker recheck, or after the verdict--> reviewing (new result tree, reviewed again)
 verifying --close stamp could not be written--> escalated
 revising --new execution accepted--> revising
-revising --implementation completed--> judging
+revising --implementation completed--> reviewing
 verifying --pass--> accepted --close--> closed
 verifying --fail--> revising | escalated
 any active phase --lease lost--> stale result rejection + reclaim path

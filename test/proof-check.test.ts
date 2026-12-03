@@ -1385,7 +1385,7 @@ describe("the check gate, other modes and edges", () => {
       }
       const pid = Number(readFileSync(marks.file("pid"), "utf8").trim());
       expect(pid).toBeGreaterThan(0);
-      expect(metadataOf(repo, id)[WORKGRAPH_PHASE_KEY]).toBe("judging");
+      expect(metadataOf(repo, id)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
 
       const started = Date.now();
       await coordinator.teardown(ectx.ctx);
@@ -1397,9 +1397,9 @@ describe("the check gate, other modes and edges", () => {
       expect(await listReceipts(repo.dir, id)).toEqual([]);
       expect(await checkRecords(repo.dir, id)).toEqual([]);
       expect(fake.requests.map((r) => r.role)).toEqual(["implementer"]);
-      // Released, still in judging: the next session picks it up.
+      // Released, still in reviewing: the next session picks it up.
       expect(heldLeases(repo.dir)).toHaveLength(0);
-      expect(metadataOf(repo, id)[WORKGRAPH_PHASE_KEY]).toBe("judging");
+      expect(metadataOf(repo, id)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
     } finally {
       fake.uninstall();
       await coordinator.teardown(ectx.ctx);
@@ -1415,7 +1415,7 @@ describe("the check gate, other modes and edges", () => {
     const id = repo.seededIds[0]!;
     approve(repo, id, { check: `echo ran >> ${marks.file("runs")}; true` });
     const first = makeHarness();
-    // No reviewer before the crash: the run parks in judging, checked.
+    // No reviewer before the crash: the run parks in reviewing, checked.
     const fakeA = installFakeExecutor(first.mock.events, {
       executorId: "implementer-exec",
       roles: ["implementer"],
@@ -1438,7 +1438,7 @@ describe("the check gate, other modes and edges", () => {
     const ectx2 = makeEventContext(repo.dir);
     try {
       await drive(first.mock, ectx1.ctx);
-      expect(metadataOf(repo, id)[WORKGRAPH_PHASE_KEY]).toBe("judging");
+      expect(metadataOf(repo, id)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
       expect(lines(marks.file("runs"))).toHaveLength(1);
       expect(await listReceipts(repo.dir, id)).toHaveLength(1);
       // The crash: memory is gone, the store keeps everything.

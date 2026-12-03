@@ -29,7 +29,7 @@ export interface CurrentWork {
   title?: string;
   /** The supervising workflow run (phase 4: recovery correlates by it). */
   workflowRunId?: string;
-  /** The run's coordination phase (requested/accepted/judging/...). */
+  /** The run's coordination phase (requested/accepted/reviewing/...). */
   phase?: string;
   /** The current implementation/revision attempt. */
   attempt?: number;

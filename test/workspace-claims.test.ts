@@ -5,7 +5,7 @@
  * was done in the session's own checkout.
  *
  *  - CLAIM-WAIT: a non-isolated executor is not given a second issue while
- *    the first is in judging in the same checkout; an isolated one is.
+ *    the first is in reviewing in the same checkout; an isolated one is.
  *  - RESTART: workspace path, base and result tree are rebuilt from the
  *    trail, so the resumed review, the verdict and the stamp name the tree
  *    recorded before the restart — or the tree that is there now, if the
@@ -234,7 +234,7 @@ describe("claim-wait", () => {
     try {
       await settle(mock, t.ectx.ctx);
       await until(() => reviewer.requests.length === 1);
-      expect(metadataOf(repo, first)[WORKGRAPH_PHASE_KEY]).toBe("judging");
+      expect(metadataOf(repo, first)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
 
       // The checkout is occupied: settle as often as you like.
       await settle(mock, t.ectx.ctx);
@@ -258,7 +258,7 @@ describe("claim-wait", () => {
       await settle(mock, t.ectx.ctx);
       await until(() => reviewer.requests.length === 2);
       expect(implementer.requests.map((r) => r.issue.id)).toEqual([first, second]);
-      expect(metadataOf(repo, second)[WORKGRAPH_PHASE_KEY]).toBe("judging");
+      expect(metadataOf(repo, second)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
 
       // Why the rule exists: the second issue's base was taken AFTER the
       // first was accepted, so the first issue's file is base, not change.
@@ -287,14 +287,14 @@ describe("claim-wait", () => {
     try {
       await settle(mock, t.ectx.ctx);
       await until(() => reviewer.requests.length === 1);
-      expect(metadataOf(repo, first)[WORKGRAPH_PHASE_KEY]).toBe("judging");
+      expect(metadataOf(repo, first)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
 
       await settle(mock, t.ectx.ctx);
       await until(() => reviewer.requests.length === 2);
       expect(implementer.requests.map((r) => r.issue.id)).toEqual([first, second]);
       // Both under judgment at once; the first review never resolved.
-      expect(metadataOf(repo, first)[WORKGRAPH_PHASE_KEY]).toBe("judging");
-      expect(metadataOf(repo, second)[WORKGRAPH_PHASE_KEY]).toBe("judging");
+      expect(metadataOf(repo, first)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
+      expect(metadataOf(repo, second)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
       expect(
         errors().filter((line) => line.includes("workspace under review")),
       ).toEqual([]);
@@ -358,7 +358,7 @@ describe("claim-wait", () => {
     try {
       await settle(mock, t.ectx.ctx);
       await until(() => reviewer.requests.length === 1);
-      expect(metadataOf(repo, first)[WORKGRAPH_PHASE_KEY]).toBe("judging");
+      expect(metadataOf(repo, first)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
 
       // The planner is isolated and free, but the plan it wrote would be
       // implemented in the occupied checkout: no claim, and no plan.
@@ -385,7 +385,7 @@ describe("claim-wait", () => {
       await until(() => reviewer.requests.length === 2);
       expect(planner.requests.map((r) => r.issue.id)).toEqual([second]);
       expect(implementer.requests.map((r) => r.issue.id)).toEqual([first, second]);
-      expect(metadataOf(repo, second)[WORKGRAPH_PHASE_KEY]).toBe("judging");
+      expect(metadataOf(repo, second)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
     } finally {
       planner.uninstall();
       t.implementer.uninstall();
@@ -405,7 +405,7 @@ describe("claim-wait", () => {
     try {
       await settle(mock, t.ectx.ctx);
       await until(() => reviewer.requests.length === 1);
-      expect(metadataOf(repo, first)[WORKGRAPH_PHASE_KEY]).toBe("judging");
+      expect(metadataOf(repo, first)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
 
       // An isolated implementer that outranks the in-checkout one comes
       // online, so the tick expects the plan to be built in isolation and
@@ -441,7 +441,7 @@ describe("claim-wait", () => {
       expect(implementer.requests.map((r) => r.issue.id)).toEqual([first]);
       expect(repo.showIssue(second).status).toBe("open");
       expect(metadataOf(repo, second)[WORKGRAPH_PHASE_KEY]).toBe("ready");
-      expect(metadataOf(repo, first)[WORKGRAPH_PHASE_KEY]).toBe("judging");
+      expect(metadataOf(repo, first)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
       expect(
         errors().some((line) =>
           line.includes(
@@ -473,13 +473,13 @@ describe("claim-wait", () => {
 
 describe("restart during judgment", () => {
   /**
-   * Life before the crash: a real coordinator takes one issue to judging,
+   * Life before the crash: a real coordinator takes one issue to reviewing,
    * where it parks because nothing offers the reviewer role. Then the
    * crash: the in-memory state is dropped, the store keeps everything. (A
    * graceful teardown would RELEASE the parked run, leaving nothing to
    * adopt, so the crash is simulated, as test/recovery.test.ts does.)
    */
-  async function crashInJudging(prefix: string, seed = 1) {
+  async function crashInReviewing(prefix: string, seed = 1) {
     resetLeasesForTest();
     const repo = makeScratchRepo({ prefix, seed });
     const id = repo.seededIds[0]!;
@@ -501,7 +501,7 @@ describe("restart during judgment", () => {
     const ectx1 = makeEventContext(repo.dir);
     await settle(first.mock, ectx1.ctx);
     await first.mock.flushEvents();
-    expect(metadataOf(repo, id)[WORKGRAPH_PHASE_KEY]).toBe("judging");
+    expect(metadataOf(repo, id)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
     const before = metadataOf(repo, id);
     fakeA.uninstall();
     resetLeasesForTest();
@@ -529,7 +529,7 @@ describe("restart during judgment", () => {
 
   it("the resumed review, the verdict and the stamp carry the tree recorded before the restart", async () => {
     captureErrors(); // the pre-crash park ("no reviewer-capable executor")
-    const crashed = await crashInJudging("wcrst");
+    const crashed = await crashInReviewing("wcrst");
     const { repo, id, before } = crashed;
     expect(before.tree).toMatch(SHA);
     const second = makeHarness();
@@ -573,7 +573,7 @@ describe("restart during judgment", () => {
 
   it("a file edited while the coordinator was down goes back through review as a new tree", async () => {
     captureErrors();
-    const crashed = await crashInJudging("wcrste");
+    const crashed = await crashInReviewing("wcrste");
     const { repo, id, before } = crashed;
     // Nobody is watching: the workspace is edited between the two lives.
     writeFileSync(join(repo.dir, "feature.txt"), "v1, edited while down\n");
@@ -617,9 +617,9 @@ describe("restart during judgment", () => {
     }
   }, 60_000);
 
-  it("a run adopted in judging still holds its checkout against new claims", async () => {
+  it("a run adopted in reviewing still holds its checkout against new claims", async () => {
     const errors = captureErrors();
-    const crashed = await crashInJudging("wcrstw", 2);
+    const crashed = await crashInReviewing("wcrstw", 2);
     const { repo, id } = crashed;
     const other = repo.seededIds[1]!;
     approve(repo, other);

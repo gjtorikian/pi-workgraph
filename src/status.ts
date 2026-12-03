@@ -21,7 +21,7 @@ export function formatCountdown(msRemaining: number): string {
 
 /** Optional lifecycle context rendered alongside the countdown (phase 3). */
 export interface LeaseStatusDetail {
-  /** The lifecycle phase (implementing/judging/revising/verifying). */
+  /** The lifecycle phase (implementing/reviewing/revising/verifying). */
   phase?: string;
   /** The selected executor adapter id. */
   executorId?: string;

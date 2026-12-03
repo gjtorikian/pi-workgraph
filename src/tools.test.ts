@@ -294,7 +294,7 @@ describe("workgraph_close", () => {
     }
   }, 30_000);
 
-  it("rejects closing work that has not passed judgment (phase judging)", async () => {
+  it("rejects closing work that has not passed judgment (phase reviewing)", async () => {
     resetLeasesForTest();
     const local = makeScratchGraph({ prefix: "tcls4" });
     try {
@@ -306,7 +306,7 @@ describe("workgraph_close", () => {
         "--set-metadata",
         "workgraph_lifecycle_version=1",
         "--set-metadata",
-        "workgraph_phase=judging",
+        "workgraph_phase=reviewing",
       ]);
       await expect(run("workgraph_close", { id }, local.dir)).rejects.toThrow(
         /judg/i,
@@ -402,11 +402,11 @@ describe("workgraph_approve", () => {
         "--set-metadata",
         "workgraph_lifecycle_version=1",
         "--set-metadata",
-        "workgraph_phase=judging",
+        "workgraph_phase=reviewing",
       ]);
       await expect(
         run("workgraph_approve", { id }, local.dir),
-      ).rejects.toThrow(/judging/);
+      ).rejects.toThrow(/reviewing/);
     } finally {
       local.cleanup();
     }
@@ -448,10 +448,10 @@ describe("workgraph_approve", () => {
 });
 
 describe("workgraph_override", () => {
-  it("override-closes a mid-judging issue with the actor and reason audited", async () => {
+  it("override-closes a mid-reviewing issue with the actor and reason audited", async () => {
     const local = makeScratchGraph({ prefix: "tovr" });
     try {
-      const id = local.createIssue("stuck in judging");
+      const id = local.createIssue("stuck in reviewing");
       // Claimed elsewhere and mid-lifecycle: every normal guard says no.
       local.op(["update", id, "--claim", "--actor", "other-actor"]);
       local.op([
@@ -460,7 +460,7 @@ describe("workgraph_override", () => {
         "--set-metadata",
         "workgraph_lifecycle_version=1",
         "--set-metadata",
-        "workgraph_phase=judging",
+        "workgraph_phase=reviewing",
       ]);
       const result = await run(
         "workgraph_override",
@@ -524,7 +524,7 @@ describe("workgraph_override", () => {
           "--set-metadata",
           "workgraph_lifecycle_version=1",
           "--set-metadata",
-          "workgraph_phase=judging",
+          "workgraph_phase=reviewing",
           "--set-metadata",
           "workgraph_risk_tier=high",
           ...binding.flatMap((pair) => ["--set-metadata", pair]),
@@ -559,10 +559,10 @@ describe("workgraph_override", () => {
     }
   }, 30_000);
 
-  it("override-release resets a mid-judging phase to draft for re-approval", async () => {
+  it("override-release resets a mid-reviewing phase to draft for re-approval", async () => {
     const local = makeScratchGraph({ prefix: "tovr3" });
     try {
-      const id = local.createIssue("stranded mid-judging");
+      const id = local.createIssue("stranded mid-reviewing");
       local.op(["update", id, "--claim", "--actor", "gone-worker"]);
       local.op([
         "update",
@@ -570,7 +570,7 @@ describe("workgraph_override", () => {
         "--set-metadata",
         "workgraph_lifecycle_version=1",
         "--set-metadata",
-        "workgraph_phase=judging",
+        "workgraph_phase=reviewing",
       ]);
       const result = await run(
         "workgraph_override",
@@ -587,7 +587,7 @@ describe("workgraph_override", () => {
         c.text.startsWith("workgraph-lease override "),
       );
       expect(overrides).toHaveLength(1);
-      expect(overrides[0]!.text).toContain("judging -> draft"); // audited reset
+      expect(overrides[0]!.text).toContain("reviewing -> draft"); // audited reset
       // The documented recovery path exists end to end: draft re-approves.
       await run("workgraph_approve", { id, check: "npm test" }, local.dir);
       expect((local.showIssue(id).metadata ?? {}).workgraph_phase).toBe(
@@ -616,7 +616,7 @@ describe("workgraph_status", () => {
         "--actor",
         "run-holder",
         "--set-metadata",
-        "workgraph_phase=judging",
+        "workgraph_phase=reviewing",
         "--set-metadata",
         "workgraph_workflow_run_id=workgraph-run/abc",
         "--set-metadata",
@@ -632,7 +632,7 @@ describe("workgraph_status", () => {
       ]);
       const result = await run("workgraph_status", { id }, local.dir);
       const text = resultText(result);
-      expect(text).toContain("phase judging");
+      expect(text).toContain("phase reviewing");
       expect(text).toContain("Acceptance: all tests green");
       expect(text).toContain("Risk tier: low");
       expect(text).toContain("Workflow class: reviewed");
@@ -640,7 +640,7 @@ describe("workgraph_status", () => {
       expect(text).toContain("Last verdict: reject blocking=1");
       expect(text).toContain("held by workgraph-run/abc (epoch 3");
       const details = result.details as { phase: string | null };
-      expect(details.phase).toBe("judging");
+      expect(details.phase).toBe("reviewing");
     } finally {
       local.cleanup();
     }

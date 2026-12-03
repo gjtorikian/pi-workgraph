@@ -108,7 +108,7 @@ export interface InSessionController {
  * The wake prompt. Modeled on dispatch.ts's `buildWorkPrompt` (which stays
  * exported for external importers), but with phase-2 completion semantics:
  * completion is REPORTED when the turn settles — the model must not close
- * the issue itself (implementation transitions to judging, never to
+ * the issue itself (implementation transitions to reviewing, never to
  * closed). A planner wake asks for a submitted plan and no code.
  */
 export function buildInSessionPrompt(request: RunRequestT): string {
@@ -131,7 +131,7 @@ export function buildInSessionPrompt(request: RunRequestT): string {
     `You are executing workflow run ${request.workflowRunId} (lease epoch ${request.leaseEpoch}); the lease is heartbeated automatically while you work.`,
     "",
     "Work this issue now.",
-    "- When this turn ends, your completion is reported to the workgraph coordinator, which records the result and moves the issue to judging — do not close or release the issue yourself.",
+    "- When this turn ends, your completion is reported to the workgraph coordinator, which records the result and moves the issue to reviewing — do not close or release the issue yourself.",
     "- If you cannot finish it, say so clearly in your final reply; the coordinator and its judgment gate handle the rest.",
     "- Never claim or release issues by writing assignee fields from bash; use the workgraph tools only.",
   );

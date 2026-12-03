@@ -18,7 +18,7 @@
  *                    never infer life (or success) from silence.
  *
  * This module owns the pure/protocol pieces — enumeration, partition, the
- * correlated status exchange, and audit-trail reconstruction of a judging
+ * correlated status exchange, and audit-trail reconstruction of a reviewing
  * run's author completion, of its tree binding (workspace path, base
  * and result tree) and of the bar it was claimed under. The ADOPTION itself (coordinator state, inboxes,
  * heartbeats, the judgment loop) lives in coordinator.ts's `reconcile()`,
@@ -260,23 +260,23 @@ export function requestStatus(
 }
 
 // ---------------------------------------------------------------------------
-// Author reconstruction for judging-phase re-adoption
+// Author reconstruction for reviewing-phase re-adoption
 // ---------------------------------------------------------------------------
 
 const RUN_COMPLETED_PREFIX = `${AUDIT_PREFIX} run-completed `;
 const OUTCOMES: readonly string[] = ["success", "failure", "blocked"];
 
 /**
- * Rebuild the author `run:completed` a judging-phase run's judgment loop
+ * Rebuild the author `run:completed` a reviewing-phase run's judgment loop
  * needs (artifacts for the review request, provenance for the independence
  * check) from the DURABLE remnants: the newest `run-completed` audit
- * comment for this workflow run (written fenced, before the judging
+ * comment for this workflow run (written fenced, before the reviewing
  * transition — implementation and revision completions only, never
  * reviews; the newest one is the artifact set currently under judgment)
  * plus the `workgraph_author_provenance` metadata stamped in the same
  * transition write. Returns undefined when no trail exists OR the newest
  * matching record is corrupted (its `outcome` is not a valid RunOutcome) —
- * the caller parks the run (heartbeat only) instead of judging blind.
+ * the caller parks the run (heartbeat only) instead of reviewing blind.
  */
 export async function reconstructAuthorCompletion(
   cwd: string,
@@ -314,14 +314,14 @@ export async function reconstructAuthorCompletion(
     // so a missing or garbled outcome means a corrupted trail — and this
     // module never infers success (or ANY outcome) from a corrupted record.
     // Fail closed: no reconstruction, the caller parks the run instead of
-    // judging blind. (Falling through to an OLDER record would resurrect a
+    // reviewing blind. (Falling through to an OLDER record would resurrect a
     // stale artifact set — also wrong.)
     const outcome = details.outcome;
     if (typeof outcome !== "string" || !OUTCOMES.includes(outcome)) {
       return undefined;
     }
 
-    // Provenance: prefer the metadata stamped at the judging transition
+    // Provenance: prefer the metadata stamped at the reviewing transition
     // (the value the independence check ran against), fall back to the
     // audit payload, fail closed on nothing.
     const provenance =
@@ -348,7 +348,7 @@ export async function reconstructAuthorCompletion(
 }
 
 // ---------------------------------------------------------------------------
-// Tree-binding reconstruction for judging/revising/verifying re-adoption
+// Tree-binding reconstruction for reviewing/revising/verifying re-adoption
 // ---------------------------------------------------------------------------
 
 const WORKSPACE_CHANGED_PREFIX = `${AUDIT_PREFIX} workspace-changed `;

@@ -1128,11 +1128,11 @@ describe("the frozen bar", () => {
   }, 60_000);
 
   /**
-   * A run parked in judging (no reviewer), then a crash: memory is dropped,
+   * A run parked in reviewing (no reviewer), then a crash: memory is dropped,
    * the store keeps everything. A graceful teardown would release the run
    * and leave nothing to adopt.
    */
-  async function crashInJudging(prefix: string, check: string, before?: (repo: ScratchRepo) => void) {
+  async function crashInReviewing(prefix: string, check: string, before?: (repo: ScratchRepo) => void) {
     resetLeasesForTest();
     const repo = makeScratchRepo({ prefix, seed: 1 });
     const id = repo.seededIds[0]!;
@@ -1147,7 +1147,7 @@ describe("the frozen bar", () => {
     });
     const ectx1 = makeEventContext(repo.dir);
     await drive(first.mock, ectx1.ctx);
-    expect(metadataOf(repo, id)[WORKGRAPH_PHASE_KEY]).toBe("judging");
+    expect(metadataOf(repo, id)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
     fakeA.uninstall();
     resetLeasesForTest();
     return { repo, id, teardownFirst: () => first.coordinator.teardown(ectx1.ctx) };
@@ -1155,7 +1155,7 @@ describe("the frozen bar", () => {
 
   it("a restart rebuilds the bar from the bar-frozen event, not from the issue as it is now", async () => {
     captureErrors();
-    const crashed = await crashInJudging("cwrst", "true");
+    const crashed = await crashInReviewing("cwrst", "true");
     const { repo, id } = crashed;
     const second = makeHarness();
     const fakeB = installFakeExecutor(second.mock.events, {
@@ -1190,7 +1190,7 @@ describe("the frozen bar", () => {
 
   it("a run whose bar-frozen record was lost freezes a bar at re-adoption and says the bar may have moved", async () => {
     const errors = captureErrors();
-    const crashed = await crashInJudging("cwlost", "true", (repo) => {
+    const crashed = await crashInReviewing("cwlost", "true", (repo) => {
       // The claim's event write fails; its digest still lands in metadata.
       failCommentWrites(repo.dir, "workgraph-lease bar-frozen ");
     });

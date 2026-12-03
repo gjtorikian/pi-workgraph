@@ -894,7 +894,7 @@ describe("the review gate", () => {
     }
   }, 60_000);
 
-  it("off: an issue does not park in judging when nothing offers the reviewer role", async () => {
+  it("off: an issue does not park in reviewing when nothing offers the reviewer role", async () => {
     const graph = makeScratchRepo({ prefix: "gmoffnr", seed: 1 });
     const id = graph.seededIds[0]!;
     approve(graph, id);
@@ -1393,11 +1393,11 @@ describe("an invalid policy", () => {
       const after = Date.parse(leaseExpiresAtOf(graph.showIssue(id))!);
       expect(after - before).toBe(60_000);
 
-      // The implementation completes: recorded, moved to judging, and
+      // The implementation completes: recorded, moved to reviewing, and
       // parked there. No review is requested and nothing closes.
       fake.complete();
       await mock.flushEvents();
-      expect(metadataOf(graph, id)[WORKGRAPH_PHASE_KEY]).toBe("judging");
+      expect(metadataOf(graph, id)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
       expect(graph.showIssue(id).status).toBe("in_progress");
       expect(fake.requests.map((r) => r.role)).toEqual(["implementer"]);
       expect(await verdictCount(graph.dir, id)).toBe(0);
@@ -1448,17 +1448,17 @@ describe("an invalid policy", () => {
       expect(coordinator.current()?.phase).toBe("accepted");
 
       // The policy breaks, then the implementation completes: parked in
-      // judging, no review requested.
+      // reviewing, no review requested.
       broken = true;
       fake.complete();
       await mock.flushEvents();
-      expect(metadataOf(graph, id)[WORKGRAPH_PHASE_KEY]).toBe("judging");
+      expect(metadataOf(graph, id)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
       expect(fake.requests.map((r) => r.role)).toEqual(["implementer"]);
 
       // Still broken: a tick resumes nothing.
       await drive(mock, ectx.ctx);
       expect(fake.requests.map((r) => r.role)).toEqual(["implementer"]);
-      expect(metadataOf(graph, id)[WORKGRAPH_PHASE_KEY]).toBe("judging");
+      expect(metadataOf(graph, id)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
       expect(heldLeases(graph.dir)).toHaveLength(1);
 
       // Fixed: the next tick judges the parked run under the lease it kept.

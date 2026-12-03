@@ -1,7 +1,7 @@
 /**
  * Coordinator + executor-registry behavior (spec-phase-2): deterministic
  * selection, bounded discovery, the no-executor-no-claim invariant, the
- * drain-to-judging flow through the fake executor, reject/timeout release,
+ * drain-to-reviewing flow through the fake executor, reject/timeout release,
  * fenced/duplicate/stale completion handling, and the in-session
  * compatibility adapter (standalone and integrated).
  *
@@ -405,7 +405,7 @@ describe("coordinator: no executor, no claim", () => {
 // ---------------------------------------------------------------------------
 
 describe("coordinator: drain through the fake executor", () => {
-  it("drains 5 seeded issues to workgraph_phase=judging with zero coordinator sendMessage", async () => {
+  it("drains 5 seeded issues to workgraph_phase=reviewing with zero coordinator sendMessage", async () => {
     resetLeasesForTest();
     const graph = makeScratchGraph({ prefix: "coorddr", seed: 5 });
     const { mock, coordinator } = makeHarness();
@@ -419,15 +419,15 @@ describe("coordinator: drain through the fake executor", () => {
       }
 
       // Every seeded issue reached fenced implementation-completion:
-      // claimed → executed → judging. NOT closure — that is phase 3.
+      // claimed → executed → reviewing. NOT closure — that is phase 3.
       const runIds = new Set<string>();
       for (const id of graph.seededIds) {
         const shown = graph.showIssue(id);
-        expect(shown.status, `${id} stays claimed while judging`).toBe(
+        expect(shown.status, `${id} stays claimed while reviewing`).toBe(
           "in_progress",
         );
         const metadata = metadataOf(graph, id);
-        expect(metadata[WORKGRAPH_PHASE_KEY]).toBe("judging");
+        expect(metadata[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
         expect(metadata[WORKGRAPH_EXECUTOR_ID_KEY]).toBe("fake-executor");
         const runId = metadata[WORKGRAPH_WORKFLOW_RUN_ID_KEY];
         expect(String(runId)).toMatch(new RegExp(`^${WORKFLOW_RUN_PREFIX}`));
@@ -440,7 +440,7 @@ describe("coordinator: drain through the fake executor", () => {
       // The coordinator holds every judged lease until shutdown (phase-3
       // boundary), and it NEVER woke the model — no sendMessage anywhere.
       expect(heldLeases(graph.dir)).toHaveLength(5);
-      expect(coordinator.current()?.phase).toBe("judging");
+      expect(coordinator.current()?.phase).toBe("reviewing");
       expect(mock.sendMessages).toHaveLength(0);
       expect(fake.requests).toHaveLength(5);
 
@@ -562,15 +562,15 @@ describe("coordinator: fenced and idempotent completion", () => {
     try {
       await settle(mock, ectx.ctx);
       await mock.flushEvents();
-      expect(metadataOf(graph, id)[WORKGRAPH_PHASE_KEY]).toBe("judging");
+      expect(metadataOf(graph, id)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
 
-      // A LATE duplicate (same messageId, long after judging) and a fresh
+      // A LATE duplicate (same messageId, long after reviewing) and a fresh
       // re-completion (new messageId, finished run): both perform zero writes.
       fake.reemit(fake.completions[0]!);
       fake.complete();
       await mock.flushEvents();
 
-      expect(metadataOf(graph, id)[WORKGRAPH_PHASE_KEY]).toBe("judging");
+      expect(metadataOf(graph, id)[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
       const comments = await listComments(graph.dir, id);
       expect(
         comments.filter((c) => c.text.startsWith("workgraph-lease run-completed ")),
@@ -618,7 +618,7 @@ describe("coordinator: fenced and idempotent completion", () => {
       fake.complete();
       await mock.flushEvents();
 
-      // Ignored: no judging transition, and the coordinator dropped the run.
+      // Ignored: no reviewing transition, and the coordinator dropped the run.
       expect(metadataOf(graph, id)[WORKGRAPH_PHASE_KEY]).toBe("implementing");
       expect(leaseHolderOf(graph.showIssue(id))).toBe("thief-worker");
       expect(coordinator.current()).toBeNull();
@@ -693,7 +693,7 @@ describe("coordinator: activity events", () => {
       const acts = recorded.map((d) => parseMessage(CH.activity, Activity, d));
       expect(acts.map((a) => `${a.kind}:${a.phase}`)).toEqual([
         "claim:implementing",
-        "transition:judging",
+        "transition:reviewing",
         "verdict:verifying",
         "transition:accepted",
         "close:accepted",
@@ -746,7 +746,7 @@ describe("coordinator: activity events", () => {
       await mock.flushEvents();
 
       // Exactly the claim's activity — the rejected completion committed
-      // nothing, so observers saw no phantom judging transition.
+      // nothing, so observers saw no phantom reviewing transition.
       const kinds = recorded
         .map((d) => parseMessage(CH.activity, Activity, d))
         .map((a) => `${a.kind}:${a.phase}`);
@@ -830,7 +830,7 @@ describe("in-session adapter (standalone)", () => {
     const prompt = String(wake.message.content);
     expect(prompt).toContain("wg-42");
     expect(prompt).toContain(request.workflowRunId);
-    expect(prompt).toContain("moves the issue to judging");
+    expect(prompt).toContain("moves the issue to reviewing");
     expect(prompt).not.toContain("call workgraph_close");
   });
 
@@ -979,7 +979,7 @@ describe("in-session integration", () => {
       // (nothing here offers the reviewer role, so it parks there).
       const [first, second] = graph.seededIds as [string, string];
       const metadata = metadataOf(graph, first);
-      expect(metadata[WORKGRAPH_PHASE_KEY]).toBe("judging");
+      expect(metadata[WORKGRAPH_PHASE_KEY]).toBe("reviewing");
       expect(metadata[WORKGRAPH_EXECUTOR_ID_KEY]).toBe(IN_SESSION_EXECUTOR_ID);
       expect(graph.showIssue(first).status).toBe("in_progress");
 
