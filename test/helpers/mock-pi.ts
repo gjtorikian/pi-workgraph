@@ -16,6 +16,7 @@ import type {
   ExecResult,
   ExtensionAPI,
   ExtensionContext,
+  ExtensionToolContext,
   ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 
@@ -166,7 +167,7 @@ function realExec(
         const out = String(stdout);
         const err = String(stderr);
         if (!error) {
-          resolve({ stdout: out, stderr: err, code: 0, killed: false });
+          resolve({ stdout: out, stderr: err, code: 0, killed: false, truncated: false });
           return;
         }
         const anyErr = error as NodeJS.ErrnoException & {
@@ -179,13 +180,13 @@ function realExec(
           (typeof anyErr.signal === "string" && anyErr.signal.length > 0);
         if (killed) {
           // pi resolves killed processes as code 0, killed true.
-          resolve({ stdout: out, stderr: err, code: 0, killed: true });
+          resolve({ stdout: out, stderr: err, code: 0, killed: true, truncated: false });
           return;
         }
         // Numeric code = process exit code; anything else (e.g. ENOENT
         // string) mirrors pi's spawn-failure path: code 1, killed false.
         const code = typeof anyErr.code === "number" ? anyErr.code : 1;
-        resolve({ stdout: out, stderr: err, code, killed: false });
+        resolve({ stdout: out, stderr: err, code, killed: false, truncated: false });
       },
     );
   });
@@ -377,20 +378,34 @@ export function makeMockPi(): MockPi {
   return mock;
 }
 
+/**
+ * The members Pi 1.x adds to `ExtensionToolContext` over `ExtensionContext`.
+ * No tool in this package calls another tool, so the stub refuses.
+ */
+function toolContextStubs() {
+  return {
+    tools: [],
+    executeTool: async () => {
+      throw new Error("mock executeTool: no tool in this package calls another tool");
+    },
+  };
+}
+
 /** Cast the mock to ExtensionAPI for code that takes the real interface. */
 export function asExtensionAPI(mock: MockPi): ExtensionAPI {
   return mock as unknown as ExtensionAPI;
 }
 
-/** Minimal ExtensionContext for direct execute() calls in tests. */
+/** Minimal ExtensionToolContext for direct execute() calls in tests. */
 export function makeToolContext(
   cwd: string,
   sessionId = "mock-session-0123456789abcdef",
-): ExtensionContext {
+): ExtensionToolContext {
   return {
     cwd,
     sessionManager: { getSessionId: () => sessionId },
-  } as unknown as ExtensionContext;
+    ...toolContextStubs(),
+  } as unknown as ExtensionToolContext;
 }
 
 /** One `ctx.ui.setStatus` call as recorded by the event context. */
@@ -424,7 +439,7 @@ export interface EventContextOptions {
  * injectable.
  */
 export interface MockEventContext {
-  ctx: ExtensionContext;
+  ctx: ExtensionToolContext;
   /** Every `ui.setStatus` call, in order. */
   statusCalls: RecordedStatus[];
   setIdle(idle: boolean): void;
@@ -461,7 +476,8 @@ export function makeEventContext(
       getApiKeyAndHeaders: async () => auth,
     },
     signal: undefined,
-  } as unknown as ExtensionContext;
+    ...toolContextStubs(),
+  } as unknown as ExtensionToolContext;
 
   return {
     ctx,

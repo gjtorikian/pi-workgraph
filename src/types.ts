@@ -7,7 +7,7 @@
  * Treating any non-guaranteed field as required is how prior art crashed on
  * minimally-populated issues.
  */
-import { StringEnum } from "@earendil-works/pi-ai";
+import { StringEnum } from "./schema.ts";
 import { type Static, Type } from "typebox";
 
 /** A reference to another issue inside a `dependencies` array. */
@@ -223,7 +223,7 @@ export type WorkgraphPhase =
   | "planning"
   | "plan_review"
   | "implementing"
-  | "judging"
+  | "reviewing"
   | "revising"
   | "verifying"
   | "accepted"
@@ -293,7 +293,7 @@ export type LeaseEvent =
   | "executor-rejected"
   /** Coordinator (phase 2): no accept/reject inside the deadline — released. */
   | "accept-timeout"
-  /** Coordinator (phase 2): a fenced run:completed landed; issue → judging.
+  /** Coordinator (phase 2): a fenced run:completed landed; issue → reviewing.
    *  An implementer or revision completion also carries `workspacePath` and,
    *  when a result snapshot was taken, its `tree`. */
   | "run-completed"

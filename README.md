@@ -59,7 +59,7 @@ sessions, harnesses, and machines. Everything else is delegated:
 
 ## Requirements
 
-- [Pi](https://github.com/earendil-works/pi) ≥ 0.83
+- [Pi](https://github.com/earendil-works/pi) ≥ 1.0 (developed and tested against 1.8)
 - Node ≥ 22.13 (the store is `node:sqlite`; Pi loads the TypeScript source
   directly — no build step, no native dependency)
 - `git` on the `PATH`, and the work in a git repository. The coordinator

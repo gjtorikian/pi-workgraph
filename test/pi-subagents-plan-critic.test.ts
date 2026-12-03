@@ -424,7 +424,7 @@ describe("buildSubagentTask for a plan critic", () => {
       "You are an INDEPENDENT reviewer: evaluate the implementation against the acceptance criteria and report your verdict as structured output matching the provided schema.",
   };
 
-  it.each(["planner", "implementer", "reviewer"])(
+  it.each(["planner", "implementer", "reviewer"] as const)(
     "leaves the %s task text unchanged",
     (role) => {
       const task = buildSubagentTask(makeRunRequest({ role }));

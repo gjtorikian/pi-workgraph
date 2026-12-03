@@ -1124,7 +1124,7 @@ describe("configured task context", () => {
       "reviewer",
       "revision",
       "finalizer",
-    ]) {
+    ] as const) {
       const task = buildSubagentTask(makeRunRequest({ role }));
       expect(task).toContain(
         "use Node.js for ad hoc JSON/JSONL, XML test-report summaries",
@@ -1142,7 +1142,7 @@ describe("configured task context", () => {
     }
   });
   it("passes the accepted plan to each downstream role without assuming a delivery system", () => {
-    for (const role of ["implementer", "reviewer", "revision", "finalizer"]) {
+    for (const role of ["implementer", "reviewer", "revision", "finalizer"] as const) {
       const task = buildSubagentTask(
         makeRunRequest({
           role,
@@ -1215,7 +1215,7 @@ it("keeps every downstream role in the implementation worktree", async () => {
     script: { structuredOutput: receipt },
   });
   try {
-    for (const role of ["implementer", "reviewer", "revision", "finalizer"]) {
+    for (const role of ["implementer", "reviewer", "revision", "finalizer"] as const) {
       mock.events.emit(
         CH.runRequest,
         makeRunRequest({
@@ -1290,8 +1290,8 @@ describe("workspace routing", () => {
         script: { structuredOutput: { findings: [] } },
       });
       const roles = finalization
-        ? ["reviewer", "revision", "finalizer"]
-        : ["reviewer", "revision"];
+        ? (["reviewer", "revision", "finalizer"] as const)
+        : (["reviewer", "revision"] as const);
       try {
         for (const role of roles) {
           mock.events.emit(
@@ -1690,7 +1690,7 @@ it("continues a follow-up in the original PR worktree with new run fencing for e
       join(checkout, "existing-change.txt"),
       "preserve this PR implementation",
     );
-    for (const role of ["implementer", "reviewer", "revision", "finalizer"]) {
+    for (const role of ["implementer", "reviewer", "revision", "finalizer"] as const) {
       mock.events.emit(
         CH.runRequest,
         makeRunRequest({

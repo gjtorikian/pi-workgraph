@@ -16,7 +16,7 @@
  * `protocolVersion: Type.Literal(1)` is the hard gate — a v2 message is
  * rejected, never half-understood.
  */
-import { StringEnum } from "@earendil-works/pi-ai";
+import { StringEnum } from "./schema.ts";
 import { type Static, type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 import { WorkflowClass } from "./types.ts";
