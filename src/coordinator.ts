@@ -1535,10 +1535,19 @@ export function registerCoordinator(
    *                                    → `unknown`
    *   a check that could not be bound to a tree → `unknown`
    *
+   * AN UNCHANGED TREE. When the receipt failed and the result tree is the
+   * base tree, the work changed no file, so the failure comes from outside
+   * the tree: a workspace with no installed dependencies, for one. The same
+   * tree then has a second answer, the base tree's check, which runs in a
+   * fresh worktree after the bar's setup command. If that one passed, the
+   * gate is `pass` and the reason names both results. A base that failed or
+   * could not be checked leaves the `violation` as it is.
+   *
    * `continue`: the gate does not stop the run (it passed, does not apply,
    * or only observes). `violation`: it blocks, and the caller sends the
-   * finding down its failure path. `stop`: the run was escalated from
-   * `phase`, or is no longer held; the caller returns.
+   * finding down its failure path; `base` is the base tree's result when
+   * this evaluation already looked for it. `stop`: the run was escalated
+   * from `phase`, or is no longer held; the caller returns.
    */
   async function evaluateCheck(
     run: CoordinatorRun,
@@ -1548,12 +1557,21 @@ export function registerCoordinator(
   ): Promise<
     | { kind: "continue" }
     | { kind: "stop" }
-    | { kind: "violation"; finding: FindingT; reason: string }
+    | {
+        kind: "violation";
+        finding: FindingT;
+        reason: string;
+        base?: BaseReceipt | Undetermined;
+      }
   > {
     const bar = run.bar;
     let result: GateResult;
     let reason: string | undefined;
     let receipt: RecordedReceipt | undefined;
+    /** The base tree's result, when the failed receipt names the base tree. */
+    let base: BaseReceipt | Undetermined | undefined;
+    /** The receipt a `pass` rests on: the run's own, or the base tree's. */
+    let proof: RecordedReceipt | undefined;
     if (bar.check === undefined) {
       if (bar.checkWaiver !== undefined) {
         result = "not-applicable";
@@ -1585,8 +1603,21 @@ export function registerCoordinator(
         reason = flow.reason;
       } else {
         receipt = flow.receipt;
+        proof = receipt;
         result = receipt.passed ? "pass" : "violation";
-        if (!receipt.passed) reason = receipt.reason ?? "check failed";
+        if (!receipt.passed) {
+          reason = receipt.reason ?? "check failed";
+          if (receipt.tree === run.baseTree) {
+            const found = await baseReceipt(run);
+            if (found === "released") return { kind: "stop" };
+            base = found;
+            if (!("unknown" in found) && found.passed) {
+              result = "pass";
+              proof = found;
+              reason = `the result is the base tree, and the check passes on it in a fresh worktree; in the workspace: ${reason}`;
+            }
+          }
+        }
       }
     }
 
@@ -1601,7 +1632,9 @@ export function registerCoordinator(
               ? "waived"
               : "none",
       ...(receipt !== undefined ? { tree: receipt.tree } : {}),
-      ...(receipt?.passed ? { logSha256: receipt.log.sha256 } : {}),
+      ...(result === "pass" && proof !== undefined
+        ? { logSha256: proof.log.sha256 }
+        : {}),
     };
     const decision = decideGate("check", mode, result);
     noteGate(run, "check", result);
@@ -1626,6 +1659,7 @@ export function registerCoordinator(
       return {
         kind: "violation",
         reason: why,
+        ...(base !== undefined ? { base } : {}),
         finding: {
           criterion: "check",
           severity: "blocking",
@@ -5395,8 +5429,9 @@ export function registerCoordinator(
           // the tree the work started from (once per tree). If it fails
           // there too, no revision of this work can make it pass, so a
           // human is told instead. A base that cannot be checked changes
-          // nothing: the revision goes ahead as before.
-          const base = await baseReceipt(run);
+          // nothing: the revision goes ahead as before. The gate already
+          // looked when the result is the base tree itself.
+          const base = checked.base ?? (await baseReceipt(run));
           if (base === "released" || box.closed) return;
           if (!("unknown" in base) && !base.passed) {
             await escalateRun(

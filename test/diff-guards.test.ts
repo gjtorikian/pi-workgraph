@@ -1481,6 +1481,136 @@ describe("the base tree's check result", () => {
   }, 60_000);
 });
 
+describe("a result that is the base tree", () => {
+  // The check needs a file git ignores, as a real one needs installed
+  // dependencies. The live checkout does not have it here: the work was done
+  // outside the repository, so nothing prepared the workspace.
+  const FILES = { ...BASE_FILES, ".gitignore": "deps.marker\n" };
+  const PASS_REASON =
+    "the result is the base tree, and the check passes on it in a fresh worktree; in the workspace: exited 1";
+
+  /** A check that counts its runs, and an implementer that changes no file. */
+  function rigWith(
+    prefix: string,
+    opts: { setup?: string; policy?: PolicyOverrides } = {},
+  ): { rig: Rig; fake: FakeExecutorHandle; marks: ReturnType<typeof outside> } {
+    const marks = outside();
+    const rig = setUp(prefix, {
+      files: FILES,
+      check: `echo check >> ${marks.file("checks")}; test -f deps.marker && ${RUN_TESTS}`,
+      ...(opts.setup !== undefined ? { config: { check: { setup: opts.setup } } } : {}),
+      ...(opts.policy ? { policy: opts.policy } : {}),
+    });
+    const fake = rig.executor({
+      roles: ["implementer", "reviewer", "revision"],
+      roleScripts: {
+        implementer: { provenance: IMPL_PROV },
+        revision: { provenance: IMPL_PROV },
+        reviewer: { provenance: REV_PROV, verdict: CLEAN_VERDICT },
+      },
+    });
+    return { rig, fake, marks };
+  }
+
+  it("the check fails in the workspace and passes in a prepared worktree: the gate passes on the base's result", async () => {
+    const { rig, fake, marks } = rigWith("dgsame", { setup: "touch deps.marker" });
+    try {
+      await drive(rig);
+
+      // No revision: there is nothing in the tree for one to change.
+      expect(fake.requests.map((r) => r.role)).toEqual(["implementer", "reviewer"]);
+      expect(rig.repo.showIssue(rig.id).status).toBe("closed");
+      expect(
+        (await gateRecords(rig, "check")).map((r) => [r.result, r.blocked, r.wouldBlock, r.reason]),
+      ).toEqual([["pass", false, false, PASS_REASON]]);
+      // Both results are on the trail, and each ran one time.
+      const receipts = await listReceipts(rig.repo.dir, rig.id);
+      expect(receipts).toMatchObject([{ passed: false, reason: "exited 1" }]);
+      const baseReceipts = await payloads(rig, BASE_RECEIPT_MARKER);
+      expect(baseReceipts).toMatchObject([{ passed: true, tree: receipts[0]!.tree }]);
+      expect(lines(marks.file("checks"))).toEqual(["check", "check"]);
+      // The stamp names the tree and the log that passed on it.
+      const stamp = (await latestStamp(rig.repo.dir, rig.id))!;
+      expect(stamp.tree).toBe(stamp.baseTree);
+      expect(stamp.gates.check).toBe("pass");
+      expect(stamp.check).toBe("passed");
+      expect(stamp.checkLogSha256).toBe((baseReceipts[0]!.log as { sha256: string }).sha256);
+    } finally {
+      await rig.cleanup();
+      marks.cleanup();
+    }
+  }, 60_000);
+
+  it("under observe the record is the one enforce writes: a pass, not a would-block", async () => {
+    const { rig, marks } = rigWith("dgsameobs", {
+      setup: "touch deps.marker",
+      policy: { medium: { gates: { check: "observe" } } },
+    });
+    try {
+      await drive(rig);
+
+      expect(rig.repo.showIssue(rig.id).status).toBe("closed");
+      expect(
+        (await gateRecords(rig, "check")).map((r) => [r.mode, r.result, r.blocked, r.wouldBlock, r.reason]),
+      ).toEqual([["observe", "pass", false, false, PASS_REASON]]);
+    } finally {
+      await rig.cleanup();
+      marks.cleanup();
+    }
+  }, 60_000);
+
+  it("the check fails on the base too: escalated as a red base, and the base is checked one time", async () => {
+    // No setup command, so the fresh worktree has no deps.marker either.
+    const { rig, fake, marks } = rigWith("dgsamered");
+    try {
+      await drive(rig);
+
+      expect(fake.requests.map((r) => r.role)).toEqual(["implementer"]);
+      expect(metadataOf(rig)[WORKGRAPH_PHASE_KEY]).toBe("escalated");
+      const escalated = await audits(rig, "escalated");
+      expect(escalated).toHaveLength(1);
+      expect(String(escalated[0]!.reason)).toMatch(/^the check already fails on the base tree: exited 1/);
+      expect((await gateRecords(rig, "check")).map((r) => [r.result, r.blocked, r.reason])).toEqual([
+        ["violation", true, "exited 1"],
+      ]);
+      expect(await payloads(rig, BASE_RECEIPT_MARKER)).toMatchObject([{ passed: false }]);
+      // The workspace, then the base: the gate's look is the red-base rule's look.
+      expect(lines(marks.file("checks"))).toEqual(["check", "check"]);
+    } finally {
+      await rig.cleanup();
+      marks.cleanup();
+    }
+  }, 60_000);
+
+  it("a base that cannot be checked says nothing: the violation stands, and setup runs one time per round", async () => {
+    const setups = outside();
+    const { rig, fake, marks } = rigWith("dgsameblind", {
+      setup: `echo setup >> ${setups.file("runs")}; exit 1`,
+    });
+    try {
+      await drive(rig);
+
+      // One revision, which changes nothing, and the repeat stops the run.
+      expect(fake.requests.map((r) => r.role)).toEqual(["implementer", "revision"]);
+      expect((await gateRecords(rig, "check")).map((r) => [r.result, r.blocked, r.reason])).toEqual([
+        ["violation", true, "exited 1"],
+        ["violation", true, "exited 1"],
+      ]);
+      const promoted = await audits(rig, "workflow-promoted");
+      expect(promoted).toHaveLength(1);
+      expect(String(promoted[0]!.reason)).toMatch(/repeated blocking-finding fingerprint/);
+      // Nothing was learned about the base, and the check never ran there.
+      expect(await payloads(rig, BASE_RECEIPT_MARKER)).toEqual([]);
+      expect(lines(marks.file("checks"))).toEqual(["check"]);
+      expect(lines(setups.file("runs"))).toEqual(["setup", "setup"]);
+    } finally {
+      await rig.cleanup();
+      marks.cleanup();
+      setups.cleanup();
+    }
+  }, 60_000);
+});
+
 describe("unproven-tests on a base that needs setup", () => {
   // The check needs a file git ignores, as a real one needs installed
   // dependencies: present in the live checkout, absent from a fresh worktree.

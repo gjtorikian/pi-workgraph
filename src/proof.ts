@@ -52,9 +52,13 @@
  * (`src/guards.ts`). It has a marker of its own, so it is never counted
  * among the receipts a close rests on, and it is looked up by tree, command
  * and setup command across runs ({@link baseReceiptFor}): the base of an
- * issue does not change between claims. Nothing blocks on it. It only tells
- * a guard whether the base was green, and a guard that cannot tell reports
- * `unknown`, so {@link recordBaseReceipt} never rejects.
+ * issue does not change between claims. Nothing blocks on it. It tells a
+ * guard whether the base was green, and a guard that cannot tell reports
+ * `unknown`, so {@link recordBaseReceipt} never rejects. It is also the
+ * `check` gate's second answer for a result that IS the base tree: work
+ * that changed no file, whose check failed in a workspace that nothing
+ * prepared. A base receipt that passed is then what the gate's `pass`
+ * rests on.
  */
 import {
   addComment,
@@ -348,9 +352,10 @@ export interface Stamp {
   gates: Record<string, GateResult>;
   /**
    * What the close rests on from the `check` gate. `passed`: a receipt for
-   * the stamped tree. `waived`: a human said no check applies. `none`: no
-   * check ran (none was set, or none could run). `failed`: the check failed
-   * and the gate only observed. Absent when the gate is `off`.
+   * the stamped tree, or a base receipt when that tree is the base tree.
+   * `waived`: a human said no check applies. `none`: no check ran (none was
+   * set, or none could run). `failed`: the check failed and the gate only
+   * observed. Absent when the gate is `off`.
    */
   check?: StampCheck;
   /** sha256 of the passing check's log (`check: "passed"` only). */

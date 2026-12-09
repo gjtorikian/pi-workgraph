@@ -954,6 +954,72 @@ describe("the check gate, default config", () => {
     }
   }, 60_000);
 
+  it("a one-shot that changed no file closes on the base tree's result when the check fails only in the workspace", async () => {
+    const repo = makeScratchRepo({ prefix: "pconeb", seed: 1 });
+    const id = repo.seededIds[0]!;
+    // Passes only where the setup command ran: a fresh worktree of the base.
+    approve(repo, id, {
+      riskTier: "low",
+      workflowClass: "oneshot",
+      check: "test -f deps.marker",
+    });
+    // The base holds everything in the checkout, the store's own files
+    // included, so a run that writes nothing leaves the base tree.
+    repo.git("add", "-A");
+    repo.git(
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-qm",
+      "test: base",
+    );
+    const base = repo.git("rev-parse", "HEAD");
+    const { mock, coordinator } = makeHarness({
+      config: { check: { setup: "touch deps.marker" } },
+    });
+    const fake = installFakeExecutor(mock.events, {
+      roles: ["implementer"],
+      workspace: { path: repo.dir, baseRevision: base },
+      // The work was done outside the repository: no file changes.
+      roleScripts: { implementer: { provenance: IMPL_PROV } },
+    });
+    const ectx = makeEventContext(repo.dir);
+    try {
+      await drive(mock, ectx.ctx);
+
+      expect(repo.showIssue(id).status).toBe("closed");
+      expect(await audits(repo.dir, id, "workflow-promoted")).toEqual([]);
+      const [receipt] = await listReceipts(repo.dir, id);
+      expect(receipt).toMatchObject({ passed: false, reason: "exited 1" });
+      const [base] = await payloads(repo.dir, id, "workgraph-proof base-receipt ");
+      expect(base).toMatchObject({ passed: true, tree: receipt!.tree });
+      expect(await checkRecords(repo.dir, id)).toEqual([
+        expect.objectContaining({
+          mode: "enforce",
+          result: "pass",
+          blocked: false,
+          reason:
+            "the result is the base tree, and the check passes on it in a fresh worktree; in the workspace: exited 1",
+          tree: receipt!.tree,
+        }),
+      ]);
+      expect(await latestStamp(repo.dir, id)).toMatchObject({
+        tree: receipt!.tree,
+        baseTree: receipt!.tree,
+        check: "passed",
+        checkLogSha256: (base!.log as { sha256: string }).sha256,
+      });
+    } finally {
+      fake.uninstall();
+      await coordinator.teardown(ectx.ctx);
+      repo.cleanup();
+    }
+  }, 60_000);
+
   it("the repository default is the check for an issue that names none, with its timeout", async () => {
     const repo = makeScratchRepo({ prefix: "pcdflt", seed: 1 });
     const id = repo.seededIds[0]!;

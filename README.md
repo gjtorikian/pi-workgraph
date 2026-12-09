@@ -691,6 +691,9 @@ the check gate:
 | `none`   | No check ran: none was set, or none could be bound to a tree                         |
 | `failed` | The check failed and the gate only observes                                          |
 
+For work that changed no file, the receipt behind `passed` can be the base
+tree's (see [Diff guards](#diff-guards)).
+
 The stamp is written **before** finalization, whenever `tree-binding` or
 `check` was evaluated; with both `off` there is no stamp. A stamp with no
 tree (tree binding `off`, or `observe` with no repository) leaves the tree
@@ -1055,6 +1058,25 @@ fails on the base tree`, and no revision is requested. With no
 base this way; the escalation says so. Check results on a base tree are
 kept as `workgraph-proof base-receipt` comments, apart from the receipts a
 close rests on.
+
+**Work that changed no file.** Some work is done outside the repository:
+a review posted on a pull request, for one. Its result tree is the base
+tree, and nothing prepared its workspace, so a check that needs installed
+dependencies fails there. No revision can change that, because there is
+nothing in the tree to revise. For that one case the base tree's result
+is the check's result. When the check fails in the workspace and the
+result tree is the base tree, the coordinator reads the check on the base
+tree, which runs in a fresh worktree after `check.setup`:
+
+- It passes there: the gate records `pass`. The reason names both
+  results, and the stamp's `checkLogSha256` is the hash of the base log.
+- It fails there too: a red base, as above.
+- It could not run (a failed setup command, for one): the `violation`
+  stands, and the revision round goes ahead.
+
+Both results stay on the trail: the receipt from the workspace and the
+base receipt. The gate reads the base under `observe` too, so a record
+under `observe` is the record that `enforce` would write.
 
 **One revision round, then a human.** A violation under `enforce` is a
 blocking finding the coordinator wrote itself. The implementer gets one
