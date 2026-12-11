@@ -1,3 +1,10 @@
+## [0.4.1](https://github.com/gjtorikian/pi-workgraph/compare/v0.4.0...v0.4.1) (2026-12-11)
+
+### Bug Fixes
+
+* **check:** Use the base result for unchanged work ([de57c26](https://github.com/gjtorikian/pi-workgraph/commit/de57c263116a9a11e17d0962f73307bcc3e7cb94))
+
+
 ## [0.4.0](https://github.com/gjtorikian/pi-workgraph/compare/v0.3.1...v0.4.0) (2026-12-03)
 
 ### ⚠ BREAKING CHANGES
