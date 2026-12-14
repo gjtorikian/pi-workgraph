@@ -13,6 +13,7 @@
  * human close/release that bypasses phase and fencing guards and is always
  * audited with the actor and a REQUIRED reason.
  */
+import { reviewPlan } from "./plan-review.ts";
 import type {
   AgentToolResult,
   ExtensionAPI,
@@ -158,7 +159,6 @@ import {
   WORKGRAPH_TREE_BINDING_KEYS,
   WORKGRAPH_PLAN_APPROVED_KEY,
   WORKGRAPH_PLAN_CRITIQUE_KEY,
-  WORKGRAPH_PLAN_FEEDBACK_KEY,
   WORKGRAPH_PLAN_SUMMARY_KEY,
   WORKGRAPH_RISK_TIER_KEY,
   WORKGRAPH_WORKFLOW_CLASS_KEY,
@@ -1348,31 +1348,22 @@ export function registerWorkgraphTools(pi: ExtensionAPI): void {
       const actor = defaultLeaseActor();
       const cur = await show(ctx.cwd, params.id);
       const phase = phaseOf(cur);
-      if (phase !== "plan_review") {
-        throw new Error(
-          `Cannot review a plan for ${params.id}: its phase is "${phase ?? "<legacy>"}", not plan_review.`,
-        );
-      }
       const feedback = params.feedback?.trim() ?? "";
-      if (params.decision === "reject" && feedback === "") {
-        throw new Error("Rejecting a plan needs feedback: say what the next plan must change.");
-      }
       const plan = await latestPlan(ctx.cwd, params.id);
-      if (params.decision === "approve" && plan === undefined) {
-        throw new Error(
-          `No readable plan is recorded for ${params.id}; reject it (with feedback) to plan again.`,
-        );
-      }
-      await transition(ctx.cwd, params.id, "plan_review", "ready", {
-        fields: {
-          [WORKGRAPH_PLAN_APPROVED_KEY]: params.decision === "approve",
-          [WORKGRAPH_PLAN_FEEDBACK_KEY]: params.decision === "approve" ? "" : feedback,
-        },
+      const review = reviewPlan({
+        id: params.id,
+        phase,
+        decision: params.decision,
+        feedback,
+        readable: plan !== undefined,
+      });
+      await transition(ctx.cwd, params.id, review.from, review.to, {
+        fields: review.fields,
         actor: actor.bdActor,
       });
       await recordLeaseEvent(
         ctx.cwd,
-        params.decision === "approve" ? "plan-approved" : "plan-rejected",
+        review.event,
         params.id,
         {
           feedback: feedback || null,

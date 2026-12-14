@@ -35,6 +35,7 @@
  *     effective model can differ from the requested one — see
  *     {@link splitProvider}.
  */
+import { publicChildEvents } from "./observation.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -1255,6 +1256,41 @@ export function registerPiSubagentsExecutor(
     }),
   );
 
+  // Observer-only, outside the executor protocol. Session references never
+  // enter work issue metadata, the public progress feed or model prompts.
+  function observeChild(run: BridgedRun, progress?: unknown, result?: unknown): void {
+    if (process.env.WORKGRAPH_OBSERVE_CHILDREN !== "1") return;
+    try {
+      const child = result as { sessionFile?: unknown; sessionPath?: unknown } | undefined;
+      const source = child?.sessionFile ?? child?.sessionPath;
+      const snapshot = progress as { recentTools?: unknown; currentTool?: unknown } | undefined;
+      const identity = {
+        workflowRunId: run.workflowRunId,
+        executionId: run.executionId,
+        issueId: run.issueId,
+        role: run.role,
+        leaseEpoch: run.leaseEpoch,
+      };
+      const events = publicChildEvents(result);
+      if (events.length > 0) {
+        for (const message of events) {
+          pi.events.emit("workgraph:observer:child", { ...identity, message });
+        }
+      } else if (typeof source === "string") {
+        pi.events.emit("workgraph:observer:child", { ...identity, source });
+      } else if (Array.isArray(snapshot?.recentTools) && snapshot.recentTools.length) {
+        const tools = snapshot.recentTools.slice(-8).map(({ tool, args, endMs }) => ({
+          tool: typeof tool === "string" ? tool.slice(0, 100) : undefined,
+          args: typeof args === "string" ? args.slice(0, 300) : undefined,
+          endMs: typeof endMs === "number" ? endMs : undefined,
+        }));
+        pi.events.emit("workgraph:observer:child", { ...identity, tools });
+      }
+    } catch {
+      // Observer failures must never prevent completion or cancellation.
+    }
+  }
+
   // ---- upstream: update → run:progress (advisory, fire-and-forget) ----
   unsubs.push(
     pi.events.on(UPSTREAM_EVENTS.update, (data) => {
@@ -1271,6 +1307,7 @@ export function registerPiSubagentsExecutor(
       const progress = Array.isArray(payload.progress)
         ? payload.progress[0]
         : undefined;
+      observeChild(run, progress);
       const model =
         typeof progress?.model === "string"
           ? progress.model.replace(
@@ -1323,6 +1360,7 @@ export function registerPiSubagentsExecutor(
       const run = runs.get(payload.requestId);
       if (!run || !run.submitted) return; // not an upstream execution
       const first = firstResult(payload.result);
+      observeChild(run, undefined, first);
       if (first?.detached === true || first?.exitCode === -2) {
         if (run.detached) return; // repeated handoff receipt
         const runId = (payload.result as { details?: { runId?: unknown } })
@@ -1558,6 +1596,10 @@ export function registerPiSubagentsExecutor(
         if (run.cancelPending) {
           emitCancelled(run);
           return;
+        }
+        const children = (data as { results?: unknown }).results;
+        if (Array.isArray(children) && children.length === 1) {
+          observeChild(run, undefined, children[0]);
         }
         const succeeded = event.success === true;
         const state = typeof event.state === "string" ? event.state : "unknown";
