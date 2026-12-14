@@ -1,0 +1,188 @@
+<!doctype html>
+<!--
+  Implementation-notes shell — copied VERBATIM by execute-spec on the first logged entry.
+  This file is the single owner of the implementation-notes format. Do not restate its
+  structure or styles elsewhere; change the format here and every future phase inherits it.
+  Copier substitutes: 2 (phase number, twice), proof-of-success, 2026-11-19, Tree binding —
+  then deletes the example entry and appends real ones inside <main class="doc-content">.
+-->
+<html lang="en" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Implementation Notes — Phase 2</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f3;
+        --fg: #191b1d;
+        --muted: #50555a;
+        --border: #dededf;
+        --accent: #2b46c7;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #131417;
+          --fg: #e9e9e4;
+          --muted: #a8aaa6;
+          --border: #2d3036;
+          --accent: #93a7ff;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0 auto;
+        max-width: 46rem;
+        padding: 2rem 1.25rem 4rem;
+        background: var(--bg);
+        color: var(--fg);
+        font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .doc-header { border-bottom: 1px solid var(--border); padding-bottom: 1rem; margin-bottom: 2rem; }
+      .doc-header h1 { margin: 0 0 0.25rem; font-size: 1.5rem; }
+      .doc-meta { margin: 0; color: var(--muted); font-size: 0.875rem; }
+      .note-entry { border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; }
+      .note-entry h3 { margin: 0 0 0.75rem; font-size: 1.05rem; color: var(--accent); }
+      .note-entry dl { margin: 0; }
+      .note-entry dt { font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-top: 0.75rem; }
+      .note-entry dt:first-child { margin-top: 0; }
+      .note-entry dd { margin: 0.15rem 0 0; }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.9em;
+        background: color-mix(in srgb, var(--fg) 8%, transparent);
+        padding: 0.1em 0.3em;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="doc-header">
+      <h1>Implementation Notes — Phase 2</h1>
+      <p class="doc-meta">proof-of-success · 2026-11-19 · Tree binding</p>
+    </header>
+    <main class="doc-content">
+      <section class="note-entry">
+        <h3>Claim-wait rule — applies whatever the tree-binding mode</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec states the rule with no condition; the decision log says the same. test/coordinator.test.ts pinned two in-session issues reaching judging together, on a config with tree-binding off.</dd>
+          <dt>Decision</dt>
+          <dd>The rule is unconditional. That test now expects the first issue in judging and the second still open, with one wake and one claim. Known cost, larger than the decision log states: the in-session executor offers no reviewer, and a run with no reviewer parks in judging, so an in-session-only setup works one issue and then waits for a reviewer or a workgraph_override release. The rule also covers only runs the current process supervises: a graceful shutdown releases a parked run but leaves its phase at judging, and nothing re-adopts it. The README says all of this.</dd>
+          <dt>Alternative</dt>
+          <dd>Gate the rule on the tree-binding mode, which would have kept the old test. Not what the decision log says.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Base snapshot — taken at two sites, not one</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec puts the base snapshot in dispatchImplementation only. That function runs after a planner completes. Reviewed, one-shot and approved-plan claims send their implementer request from the tick and never call it.</dd>
+          <dt>Decision</dt>
+          <dd>recordSharedBase runs before the implementer request at both sites (tickInner for an implementer claim, dispatchImplementation after a plan). A failed snapshot never aborts the claim; the gate reports unknown at judgment.</dd>
+          <dt>Alternative</dt>
+          <dd>Follow the spec literally. Every in-session reviewed issue would then have no base and escalate under the default policy.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>tree-binding gate — where it is decided</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says to evaluate the gate without saying which config reader supplies the mode. The completion handler runs on heldConfig(), which must not throw; the judgment loop runs on currentConfig(), which throws on an invalid policy.</dd>
+          <dt>Decision</dt>
+          <dd>Snapshots are taken in the completion handler (mode read from the config it holds, only to learn whether to snapshot). The gate is decided, recorded and escalated inside judgeInner, after currentConfig(), once per result tree. An invalid policy therefore still parks the run in judging. One-shot work has no judging phase: its gate is decided in finishOneshot on the held config and escalates from verifying.</dd>
+          <dt>Alternative</dt>
+          <dd>Decide the gate in the completion handler. A broken policy would then throw inside a bus handler with no catch.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Isolated executor with no baseRevision — unknown</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The protocol makes workspace.baseRevision optional and the spec gives no fallback.</dd>
+          <dt>Decision</dt>
+          <dd>The gate records unknown with the reason 'the executor reported no base revision for its workspace'. The default fake executor is isolated and reports nothing, so every shipped-default suite now uses a fake that reports workspace: { path, baseRevision } on a makeScratchRepo(). A result tree with no base is treated as no tree at all: records omit it.</dd>
+          <dt>Alternative</dt>
+          <dd>Fall back to HEAD of the reported directory. That would attribute uncommitted changes in a shared checkout to the issue.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Stamp — none under off, tree fields optional</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec's Stamp interface requires tree, baseTree and commit. None exists when the mode is off, or under observe with an unknown result.</dd>
+          <dt>Decision</dt>
+          <dd>No stamp is written when tree-binding is off (nothing was evaluated, and the suites pinned to the pre-proof policy keep their comment trails). Under observe with unknown, a stamp is written with the three tree fields omitted, so they are optional in the type. workgraph_accepted_tree is then written as an empty string.</dd>
+          <dt>Alternative</dt>
+          <dd>Write a stamp in every mode with empty strings for the missing trees.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Test seam — beforeAcceptance on CoordinatorDeps</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Experiment (b) needs a file edited after the verdict and before the stamp. No transition hook exists, and the loop runs from the review completion to the close with only store writes in between.</dd>
+          <dt>Decision</dt>
+          <dd>Added an optional CoordinatorDeps.beforeAcceptance callback, documented as TEST SEAM, called just before the last workspace comparison. Precedent: planCritiqueWaitMs.</dd>
+          <dt>Alternative</dt>
+          <dd>Mock the store or git. The repository uses no vi.mock anywhere.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Workspace comparisons — bound, refs and audit</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec bounds the first comparison (during review) by MAX_REVIEW_RETRIES and gives no bound for the second (before the stamp). It names no ref for a re-snapshot and no audit event.</dd>
+          <dt>Decision</dt>
+          <dd>Both comparisons share the reviewRetries counter with unparseable verdicts, so the loop cannot spin. A re-snapshot anchors the tree that was just compared (new anchorTree helper) at result-&lt;attempt&gt;-&lt;tree12&gt;, writes the result keys, and records a new audit kind, workspace-changed. A discarded review does not exclude the reviewer. If git fails during a comparison the run loses its result tree and the gate re-evaluates as unknown.</dd>
+          <dt>Alternative</dt>
+          <dd>Reuse result-&lt;attempt&gt; for the re-snapshot. The earlier commit would lose its anchor and be pruned.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Recovery — what goes back through review</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says a recovered run in judging, revising or verifying whose workspace changed is re-snapshotted and sent back through review. The spec also says to tear the coordinator down and start a new one.</dd>
+          <dt>Decision</dt>
+          <dd>Only a judging run is compared and re-reviewed. Revising and verifying runs are parked as before (there is no verifying to judging edge and lifecycle.ts is out of scope); they do get their workspace path, so the claim-wait rule sees them. The result tree is read from the run's own run-completed or workspace-changed event, not from workgraph_result_tree, which survives a re-claim. A run from before the upgrade has no base, so it reports unknown. The restart tests use the crash pattern from test/recovery.test.ts, because a real teardown releases a parked run and leaves nothing to adopt.</dd>
+          <dt>Alternative</dt>
+          <dd>Add a verifying to judging edge. That repeats verification, which the README says is never repeated.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Bridge — non-git directories, and roles sent to a path</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec's error table says a non-git workspace yields tree-binding: unknown. Through the bridge the implementer request is rejected first, at every gate mode, because the worktree cannot be cut. The spec also leaves open what a role launched through workspace.path reports.</dd>
+          <dt>Decision</dt>
+          <dd>No fallback was added: the README Requirements and the bridge section state that the bridge needs a git repository with at least one commit. A reviewer, revision or finalizer launched in workspace.path reports workspace: { path } and keeps the path as its first artifact. src/adapters/workspace.ts needed no change: the manifest's baseRevision already reached the completion.</dd>
+          <dt>Alternative</dt>
+          <dd>Have the adapter fall back to an upstream-owned worktree when repoPath is not a repository. The decision log rejects upstream-owned worktrees.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Scope — files changed outside the spec's table</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec's Modified Files table omits files that had to change.</dd>
+          <dt>Decision</dt>
+          <dd>Changed as well: src/tools.ts (override release clears the seven keys, the only place that can) with a case in src/tools.test.ts; src/lifecycle.ts (readers for the new keys); src/policy.ts (module comment); test/gate-modes.test.ts and test/verdict-durability.test.ts (moved to makeScratchRepo with reporting fakes, review-gate assertions filtered, gate-record failure injection narrowed to 'workgraph-proof gate ' because the stamp shares the prefix and blocks); test/judgment.test.ts (the bridged case needs a repository); test/coordinator.test.ts; test/protocol.test.ts. Workspace paths are compared through realpath, since a macOS temp dir is /var/... to Node and /private/var/... to git.</dd>
+          <dt>Alternative</dt>
+          <dd>Pin tree-binding to off in the two no-configuration suites. The decision log rejects suites that set gates explicitly.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Release note — CHANGELOG is not hand-edited</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec's Rollout section says the CHANGELOG names the breaking change. CHANGELOG.md is written by release commits only.</dd>
+          <dt>Decision</dt>
+          <dd>CHANGELOG.md is unchanged. The phase commit needs a feat!: subject and a BREAKING CHANGE: footer naming two things: medium- and high-risk work outside a git repository no longer closes under the default policy (set gates.tree-binding to "observe"), and in-session work waits for the previous issue's review.</dd>
+          <dt>Alternative</dt>
+          <dd>Edit CHANGELOG.md by hand.</dd>
+        </dl>
+      </section>
+    </main>
+  </body>
+</html>

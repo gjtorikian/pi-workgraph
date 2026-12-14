@@ -1,0 +1,469 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1704" width="1200" height="1704" role="img" aria-label="How pi-workgraph works, and the streams of work on the pi-workgraph-ui board">
+<title>pi-workgraph: how it works, and the pi-workgraph-ui streams</title>
+<style>
+  svg { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  .bg { fill: #ffffff; }
+  .panel { fill: #f6f8fa; stroke: #d0d7de; stroke-width: 1; }
+  .box { fill: #ffffff; stroke: #6e7781; stroke-width: 1.2; }
+  .sub { fill: #f6f8fa; stroke: #afb8c1; stroke-width: 1; }
+  .lane { fill: #eaeef2; }
+  .card { fill: #ffffff; stroke: #8c959f; stroke-width: 1; }
+  text { fill: #1f2328; }
+  .muted { fill: #57606a; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  .title { font-size: 20px; font-weight: 700; }
+  .h { font-size: 14px; font-weight: 600; }
+  .h2 { font-size: 12.5px; font-weight: 600; }
+  .lh { font-size: 13px; font-weight: 600; }
+  .t { font-size: 11.5px; font-weight: 400; }
+  .s { font-size: 10.5px; font-weight: 400; }
+  .xs { font-size: 10px; font-weight: 400; }
+  .pl { font-size: 12px; }
+  .edge { fill: none; stroke: #57606a; stroke-width: 1.4; marker-end: url(#arrow); }
+  .back { stroke-dasharray: 5 4; }
+  .you { stroke: #bf3989; marker-end: url(#arrow-you); }
+  .you-t { fill: #bf3989; }
+  .ah { fill: #57606a; }
+  .ah-you { fill: #bf3989; }
+  .pill { stroke-width: 1.4; }
+  .p-draft  { fill: #8b949e; fill-opacity: 0.18; stroke: #8b949e; }
+  .p-ready  { fill: #d4a72c; fill-opacity: 0.22; stroke: #b08800; }
+  .p-work   { fill: #388bfd; fill-opacity: 0.18; stroke: #388bfd; }
+  .p-review { fill: #a371f7; fill-opacity: 0.18; stroke: #8957e5; }
+  .p-done   { fill: #3fb950; fill-opacity: 0.18; stroke: #2da44e; }
+  .p-fail   { fill: #f85149; fill-opacity: 0.16; stroke: #e5534b; }
+  @media (prefers-color-scheme: dark) {
+    .bg { fill: #0d1117; }
+    .panel { fill: #161b22; stroke: #30363d; }
+    .box { fill: #0d1117; stroke: #8b949e; }
+    .sub { fill: #161b22; stroke: #30363d; }
+    .lane { fill: #1c2129; }
+    .card { fill: #0d1117; stroke: #484f58; }
+    text { fill: #e6edf3; }
+    .muted { fill: #8b949e; }
+    .edge { stroke: #8b949e; }
+    .ah { fill: #8b949e; }
+    .you { stroke: #f778ba; }
+    .you-t { fill: #f778ba; }
+    .ah-you { fill: #f778ba; }
+  }
+</style>
+<defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path class="ah" d="M0,0 L10,5 L0,10 z"/>
+  </marker>
+  <marker id="arrow-you" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path class="ah-you" d="M0,0 L10,5 L0,10 z"/>
+  </marker>
+</defs>
+<rect class="bg" x="0" y="0" width="1200" height="1704"/>
+
+<!-- ============================ PANEL A: pi-workgraph ============================ -->
+<rect class="panel" x="12" y="12" width="1176" height="866" rx="10"/>
+<text class="title" x="32" y="44">How pi-workgraph works</text>
+<text class="t muted" x="32" y="64">A Pi extension. The work graph lives in SQLite, a coordinator claims and delegates over a versioned protocol, and gates the coordinator runs itself decide the close.</text>
+
+<!-- You -->
+<rect class="box" x="32" y="92" width="212" height="140" rx="6"/>
+<text class="h" x="44" y="112">You, in a Pi session</text>
+<text class="t muted" x="44" y="132">Say what to build. The agent</text>
+<text class="t muted" x="44" y="147">calls the tools:</text>
+<text class="s mono" x="44" y="166">workgraph_create</text>
+<text class="s mono" x="44" y="181">workgraph_approve_plan</text>
+<text class="s mono" x="44" y="196">workgraph_answer_decision</text>
+<text class="s mono" x="44" y="211">workgraph_status</text>
+<text class="s muted" x="44" y="226">headless: pi -p, or --mode rpc</text>
+<line class="edge" x1="244" y1="150" x2="266" y2="150"/>
+<text class="s muted" x="255" y="143" text-anchor="middle">tools</text>
+
+<!-- Settings -->
+<rect class="box" x="32" y="252" width="212" height="140" rx="6"/>
+<text class="h" x="44" y="272">Your settings</text>
+<text class="s muted" x="44" y="288">workgraph.json or settings.json,</text>
+<text class="s muted" x="44" y="301">in .pi/ (repo) or ~/.pi/agent/</text>
+<text class="t" x="44" y="320"><tspan class="mono">check</tspan> <tspan class="muted">— proves the work</tspan></text>
+<text class="t" x="44" y="336"><tspan class="mono">tiers</tspan> <tspan class="muted">— role → model</tspan></text>
+<text class="t" x="44" y="352"><tspan class="mono">executors</tspan> <tspan class="muted">— role → executor</tspan></text>
+<text class="t" x="44" y="368"><tspan class="mono">policy</tspan> <tspan class="muted">— gate modes per risk</tspan></text>
+<text class="t" x="44" y="384"><tspan class="mono">planApproval</tspan> <tspan class="muted">— required | auto</tspan></text>
+<line class="edge" x1="244" y1="322" x2="266" y2="322"/>
+<text class="s muted" x="255" y="315" text-anchor="middle">reads</text>
+
+<!-- The extension -->
+<rect class="box" x="268" y="92" width="440" height="300" rx="6"/>
+<text class="h" x="280" y="112">pi-workgraph <tspan class="t muted">— the extension loaded in the session</tspan></text>
+
+<rect class="sub" x="280" y="124" width="200" height="96" rx="4"/>
+<text class="h2" x="292" y="142">Typed tools</text>
+<text class="s muted" x="292" y="158">create · ready · claim · release</text>
+<text class="s muted" x="292" y="172">heartbeat · close · split · approve</text>
+<text class="s muted" x="292" y="186">approve_plan · answer_decision</text>
+<text class="s muted" x="292" y="200">override · status · gates · tiers …</text>
+<text class="s muted" x="292" y="214">run one at a time; writes are fenced</text>
+
+<rect class="sub" x="280" y="232" width="200" height="44" rx="4"/>
+<text class="h2" x="292" y="250">Sweep <tspan class="s muted" font-weight="400">every poll</tspan></text>
+<text class="s muted" x="292" y="266">expired lease → back to ready</text>
+
+<rect class="sub" x="280" y="288" width="200" height="96" rx="4"/>
+<text class="h2" x="292" y="306">Every turn</text>
+<text class="s muted" x="292" y="322">a &lt;workgraph&gt; block in the system</text>
+<text class="s muted" x="292" y="336">prompt: the claim and its lease</text>
+<text class="s muted" x="292" y="350">countdown, ready count, plans</text>
+<text class="s muted" x="292" y="364">awaiting review. Compaction</text>
+<text class="s muted" x="292" y="378">keeps the run id.</text>
+
+<rect class="sub" x="492" y="124" width="204" height="160" rx="4"/>
+<text class="h2" x="504" y="142">Coordinator</text>
+<text class="s muted" x="504" y="158">Each tick (poll 30 s, or the agent</text>
+<text class="s muted" x="504" y="172">going idle):</text>
+<text class="s muted" x="504" y="188">1  fetch the ready pool</text>
+<text class="s muted" x="504" y="202">2  discover executors first</text>
+<text class="s muted" x="504" y="216">    (no executor → no claim)</text>
+<text class="s muted" x="504" y="230">3  claim under a lease</text>
+<text class="s muted" x="504" y="244">4  delegate the role</text>
+<text class="s muted" x="504" y="258">5  fence the completion, run</text>
+<text class="s muted" x="504" y="272">    the gates, close or escalate</text>
+
+<rect class="sub" x="492" y="296" width="204" height="88" rx="4"/>
+<text class="h2" x="504" y="314">The lease</text>
+<text class="s muted" x="504" y="330">holder · epoch · expiry (5 min,</text>
+<text class="s muted" x="504" y="344">renewed every 60 s). A result</text>
+<text class="s muted" x="504" y="358">counts only while issue id, run</text>
+<text class="s muted" x="504" y="372">id and epoch still match.</text>
+
+<!-- extension -> store -->
+<line class="edge" x1="380" y1="392" x2="380" y2="410"/>
+<line class="edge" x1="594" y1="392" x2="594" y2="410"/>
+
+<!-- The store -->
+<rect class="box" x="268" y="412" width="440" height="116" rx="6"/>
+<text class="h" x="280" y="430">The store <tspan class="t mono" font-weight="400">.workgraph/workgraph.db</tspan> <tspan class="t muted" font-weight="400">(node:sqlite)</tspan></text>
+<text class="t muted" x="280" y="448">One file per repository, gitignored, found by walking up like .git.</text>
+<text class="t muted" x="280" y="464">Tables: issues, dependencies, comments. Phase, lease, plan approval</text>
+<text class="t muted" x="280" y="480">and trees are JSON metadata, merged per key. A claim is one</text>
+<text class="t muted" x="280" y="496">conditional UPDATE; cross-process safety is SQLite's locking.</text>
+<text class="t muted" x="280" y="512">Audit = comments: lease moves, plans, verdicts, receipts, stamps.</text>
+
+<!-- Protocol bundle -->
+<text class="s muted" x="784" y="118" text-anchor="middle">Pi event bus</text>
+<text class="s mono muted" x="784" y="131" text-anchor="middle">workgraph:v1:*</text>
+<line class="edge" x1="710" y1="152" x2="856" y2="152"/>
+<text class="s mono" x="784" y="146" text-anchor="middle">executor:discover</text>
+<line class="edge" x1="858" y1="178" x2="712" y2="178"/>
+<text class="s mono" x="784" y="172" text-anchor="middle">executor:offer</text>
+<text class="xs muted" x="784" y="190" text-anchor="middle">roles · isolation · priority</text>
+<line class="edge" x1="710" y1="212" x2="856" y2="212"/>
+<text class="s mono" x="784" y="206" text-anchor="middle">run:request</text>
+<text class="xs muted" x="784" y="224" text-anchor="middle">role · plan · criteria</text>
+<line class="edge" x1="858" y1="246" x2="712" y2="246"/>
+<text class="s mono" x="784" y="240" text-anchor="middle">run:completed</text>
+<text class="xs muted" x="784" y="258" text-anchor="middle">result · workspace path</text>
+<line class="edge" x1="710" y1="280" x2="856" y2="280"/>
+<text class="s mono" x="784" y="274" text-anchor="middle">run:cancel</text>
+<line class="edge" x1="858" y1="306" x2="712" y2="306"/>
+<text class="s mono" x="784" y="300" text-anchor="middle">run:status · progress</text>
+
+<!-- Executors -->
+<rect class="box" x="860" y="92" width="316" height="300" rx="6"/>
+<text class="h" x="872" y="112">Executors <tspan class="t muted" font-weight="400">— answer discovery, run the roles</tspan></text>
+
+<rect class="sub" x="872" y="124" width="292" height="68" rx="4"/>
+<text class="h2" x="884" y="142">in-session <tspan class="s muted" font-weight="400">ships enabled</tspan></text>
+<text class="s muted" x="884" y="158">planner, implementer. Works in your checkout.</text>
+<text class="s muted" x="884" y="172">Flips the session model to the role's tier,</text>
+<text class="s muted" x="884" y="186">restores it after the run.</text>
+
+<rect class="sub" x="872" y="204" width="292" height="100" rx="4"/>
+<text class="h2" x="884" y="222">pi-subagents bridge <tspan class="s muted" font-weight="400">opt-in, isolated</tspan></text>
+<text class="s muted" x="884" y="238">planner, implementer, reviewer, revision,</text>
+<text class="s muted" x="884" y="252">plan_critic, finalizer. One retained worktree</text>
+<text class="s muted" x="884" y="266">per implementer run, on the branch</text>
+<text class="s muted" x="884" y="280"><tspan class="mono">workgraph/&lt;issue&gt;-&lt;key&gt;</tspan>; the reviewer,</text>
+<text class="s muted" x="884" y="294">revision and finalizer run in it.</text>
+
+<rect class="sub" x="872" y="316" width="292" height="36" rx="4"/>
+<text class="h2" x="884" y="338">your adapter <tspan class="s muted" font-weight="400">same envelopes, any executorId</tspan></text>
+
+<text class="s muted" x="872" y="370">Pins: executors { role → executorId }. A pin on an</text>
+<text class="s muted" x="872" y="384">executor that does not offer the role claims nothing.</text>
+
+<!-- Tiers -->
+<line class="edge" x1="1018" y1="412" x2="1018" y2="394"/>
+<rect class="box" x="860" y="412" width="316" height="116" rx="6"/>
+<text class="h" x="872" y="430">Model tiers <tspan class="t muted" font-weight="400">— one table, every executor</tspan></text>
+<text class="t muted" x="872" y="448">planner → a strong model, thinking high</text>
+<text class="t muted" x="872" y="464">implementer → a fast model</text>
+<text class="t muted" x="872" y="480">reviewer → an independent model, fresh context</text>
+<text class="t muted" x="872" y="496">revision · verifier · finalizer · plan_critic · scout</text>
+<text class="t muted" x="872" y="512">provider/id with * globs; the newest match wins.</text>
+
+<!-- ============ Row 2: one planned run ============ -->
+<text class="h2" x="32" y="556">One planned run, left to right <tspan class="s muted" font-weight="400">— the phase is metadata on the issue; every edge is guarded and audited. A one-shot (low risk) goes ready → implementing → verifying → accepted.</tspan></text>
+
+<!-- edge labels -->
+<text class="s muted" x="159" y="576" text-anchor="middle">workgraph_approve</text>
+<text class="s muted" x="159" y="588" text-anchor="middle">criteria, check, risk</text>
+<text class="s muted" x="307" y="576" text-anchor="middle">claim (planner)</text>
+<text class="s muted" x="307" y="588" text-anchor="middle">lease + workflow run</text>
+<text class="s muted" x="455" y="576" text-anchor="middle">plan recorded,</text>
+<text class="s muted" x="455" y="588" text-anchor="middle">lease released</text>
+<text class="s you-t" x="603" y="576" text-anchor="middle">you approve the plan</text>
+<text class="s you-t" x="603" y="588" text-anchor="middle">→ claim (implementer)</text>
+<text class="s muted" x="751" y="576" text-anchor="middle">work handed back:</text>
+<text class="s muted" x="751" y="588" text-anchor="middle">snapshot · check · guards</text>
+<text class="s muted" x="899" y="576" text-anchor="middle">verdict and gates</text>
+<text class="s muted" x="899" y="588" text-anchor="middle">pass</text>
+<text class="s muted" x="1047" y="576" text-anchor="middle">close stamp,</text>
+<text class="s muted" x="1047" y="588" text-anchor="middle">finalizer (opt-in)</text>
+
+<!-- pills -->
+<rect class="pill p-draft" x="32" y="596" width="104" height="30" rx="15"/>
+<text class="mono pl" x="84" y="616" text-anchor="middle">draft</text>
+<rect class="pill p-ready" x="180" y="596" width="104" height="30" rx="15"/>
+<text class="mono pl" x="232" y="616" text-anchor="middle">ready</text>
+<rect class="pill p-work" x="328" y="596" width="104" height="30" rx="15"/>
+<text class="mono pl" x="380" y="616" text-anchor="middle">planning</text>
+<rect class="pill p-review" x="476" y="596" width="104" height="30" rx="15"/>
+<text class="mono pl" x="528" y="616" text-anchor="middle">plan_review</text>
+<rect class="pill p-work" x="624" y="596" width="104" height="30" rx="15"/>
+<text class="mono pl" x="676" y="616" text-anchor="middle">implementing</text>
+<rect class="pill p-review" x="772" y="596" width="104" height="30" rx="15"/>
+<text class="mono pl" x="824" y="616" text-anchor="middle">reviewing</text>
+<rect class="pill p-review" x="920" y="596" width="104" height="30" rx="15"/>
+<text class="mono pl" x="972" y="616" text-anchor="middle">verifying</text>
+<rect class="pill p-done" x="1068" y="596" width="104" height="30" rx="15"/>
+<text class="mono pl" x="1120" y="616" text-anchor="middle">accepted</text>
+
+<line class="edge" x1="138" y1="611" x2="178" y2="611"/>
+<line class="edge" x1="286" y1="611" x2="326" y2="611"/>
+<line class="edge" x1="434" y1="611" x2="474" y2="611"/>
+<line class="edge you back" x1="582" y1="611" x2="622" y2="611"/>
+<line class="edge" x1="730" y1="611" x2="770" y2="611"/>
+<line class="edge" x1="878" y1="611" x2="918" y2="611"/>
+<line class="edge" x1="1026" y1="611" x2="1066" y2="611"/>
+
+<text class="s muted" x="1120" y="644" text-anchor="middle">status → closed;</text>
+<text class="s muted" x="1120" y="656" text-anchor="middle">outcome recorded later</text>
+
+<!-- revising loop -->
+<rect class="pill p-work" x="772" y="664" width="104" height="30" rx="15"/>
+<text class="mono pl" x="824" y="684" text-anchor="middle">revising</text>
+<line class="edge" x1="848" y1="627" x2="848" y2="662"/>
+<line class="edge" x1="800" y1="663" x2="800" y2="628"/>
+<text class="s muted" x="856" y="640">a blocker</text>
+<text class="s muted" x="856" y="652">is left</text>
+<text class="s muted" x="856" y="664">≤ maxRevisions (3)</text>
+<text class="s muted" x="792" y="640" text-anchor="end">new tree:</text>
+<text class="s muted" x="792" y="652" text-anchor="end">check, review</text>
+<line class="edge" x1="824" y1="695" x2="824" y2="718"/>
+<text class="s muted" x="830" y="710">bound spent</text>
+
+<!-- into escalated -->
+<line class="edge" x1="380" y1="627" x2="380" y2="718"/>
+<text class="s muted" x="386" y="672">failed or</text>
+<text class="s muted" x="386" y="684">invalid plan</text>
+<line class="edge" x1="676" y1="627" x2="676" y2="718"/>
+<text class="s muted" x="682" y="664">failed, blocked,</text>
+<text class="s muted" x="682" y="676">or asks you</text>
+<line class="edge" x1="1000" y1="627" x2="1000" y2="718"/>
+<text class="s muted" x="1006" y="690">stamp fails, or the</text>
+<text class="s muted" x="1006" y="702">check fails after</text>
+<text class="s muted" x="1006" y="714">finalization</text>
+
+<!-- re-approve -->
+<line class="edge you back" x1="232" y1="719" x2="232" y2="628"/>
+<text class="s you-t" x="238" y="672">re-approve</text>
+<text class="s you-t" x="238" y="684">(workgraph_approve)</text>
+
+<!-- escalated bar -->
+<rect class="pill p-fail" x="32" y="720" width="1140" height="30" rx="15"/>
+<text class="mono pl" x="48" y="740">escalated <tspan class="t muted" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">— parked for a person. workgraph_answer_decision records your answer to a run's question; workgraph_approve returns the issue to ready, and every later run carries that answer.</tspan></text>
+
+<!-- gate boxes -->
+<rect class="box" x="32" y="768" width="372" height="94" rx="6"/>
+<text class="h2" x="44" y="786">The check — proof that is not a model's word</text>
+<text class="s muted" x="44" y="802">When the implementer hands work back, the coordinator itself</text>
+<text class="s muted" x="44" y="816">snapshots the result tree (git, refs/workgraph/…) and runs the</text>
+<text class="s muted" x="44" y="830">check command on it. Exit 0 passes. A failure is a blocking</text>
+<text class="s muted" x="44" y="844">finding by the core (author: code) and costs no review. The</text>
+<text class="s muted" x="44" y="858">receipt: tree, command hash, exit, log hash. Reused on restart.</text>
+
+<rect class="box" x="416" y="768" width="372" height="94" rx="6"/>
+<text class="h2" x="428" y="786">Tree binding and the diff guards</text>
+<text class="s muted" x="428" y="802">Base tree = where the work started; result tree = what came</text>
+<text class="s muted" x="428" y="816">back. The verdict and the close stamp name the tree they judged;</text>
+<text class="s muted" x="428" y="830">a workspace that changes during review is reviewed again. The</text>
+<text class="s muted" x="428" y="844">diff guards read base → result: weakened-tests, unproven-tests</text>
+<text class="s muted" x="428" y="858">(they must fail on the base), scope (the plan's file paths).</text>
+
+<rect class="box" x="800" y="768" width="372" height="94" rx="6"/>
+<text class="h2" x="812" y="786">The review — a positive pass, a cited blocker</text>
+<text class="s muted" x="812" y="802">An independent reviewer with fresh context answers every</text>
+<text class="s muted" x="812" y="816">criterion C1..Cn as met or unmet, with evidence. A blocking</text>
+<text class="s muted" x="812" y="830">finding needs a citation (path:line) that a recheck confirms.</text>
+<text class="s muted" x="812" y="844">Per risk tier each gate is enforce, observe or off; medium and</text>
+<text class="s muted" x="812" y="858">high risk enforce all seven, low enforces only the check.</text>
+
+<!-- ============================ PANEL B: pi-workgraph-ui ============================ -->
+<rect class="panel" x="12" y="896" width="1176" height="794" rx="10"/>
+<text class="title" x="32" y="928">pi-workgraph-ui: the streams of work across repos</text>
+<text class="t muted" x="32" y="948">One board over every watched repo. The server reads each repo's store file, starts a coordinator per repo on demand, and marks where a person is needed.</text>
+
+<!-- Server -->
+<rect class="box" x="32" y="968" width="1140" height="124" rx="6"/>
+<text class="h" x="44" y="988">The server <tspan class="t mono" font-weight="400">:4517</tspan> <tspan class="t muted" font-weight="400">and the board</tspan> <tspan class="t mono" font-weight="400">:4518</tspan> <tspan class="t muted" font-weight="400">— no CLI between them and the store</tspan></text>
+
+<text class="h2" x="44" y="1010">Reads the store directly</text>
+<text class="s muted" x="44" y="1026">Each watched repo's .workgraph/workgraph.db (or</text>
+<text class="s muted" x="44" y="1040">its central store). A coordinator's commit shows</text>
+<text class="s muted" x="44" y="1054">on the board within a second, over a WebSocket.</text>
+<text class="s muted" x="44" y="1068">Cards carry phase, lease countdown and execution</text>
+<text class="s muted" x="44" y="1082">status (Queued · Starting · Working · Quiet).</text>
+
+<text class="h2" x="416" y="1010">Starts a coordinator per repo, on demand</text>
+<text class="s muted" x="416" y="1026">pi --mode rpc while a repo has Ready or in-flight</text>
+<text class="s muted" x="416" y="1040">work; stopped after 10 min with none. Launch env:</text>
+<text class="s muted" x="416" y="1054">WORKGRAPH_PLAN_APPROVAL=auto, WORKGRAPH_CHECK,</text>
+<text class="s muted" x="416" y="1068">executor pins, skills per step, Deliver (finalizer).</text>
+<text class="s muted" x="416" y="1082">UI extensions ride inside: observer, Halt, tools.</text>
+
+<text class="h2" x="788" y="1010">Does three things itself</text>
+<text class="s muted" x="788" y="1026">Triage: asks Clef through Pi's Cloudflare login;</text>
+<text class="s muted" x="788" y="1040">low priority skips the plan (No plan).</text>
+<text class="s muted" x="788" y="1054">PR review: headless pi -p on the Reviewer model,</text>
+<text class="s muted" x="788" y="1068">one at a time, 15 min; findings go to Activity.</text>
+<text class="s muted" x="788" y="1082">GitHub poll every 10 min: merged PRs → Merged.</text>
+
+<!-- Lane headers -->
+<rect class="pill p-draft" x="32" y="1112" width="184" height="26" rx="6"/>
+<text class="lh" x="124" y="1130" text-anchor="middle">Paused</text>
+<text class="xs muted" x="124" y="1152" text-anchor="middle">a person stopped it</text>
+<rect class="pill p-ready" x="223" y="1112" width="184" height="26" rx="6"/>
+<text class="lh" x="315" y="1130" text-anchor="middle">Ready</text>
+<text class="xs muted" x="315" y="1152" text-anchor="middle">waiting for a claim</text>
+<rect class="pill p-work" x="414" y="1112" width="184" height="26" rx="6"/>
+<text class="lh" x="506" y="1130" text-anchor="middle">Working</text>
+<text class="xs muted" x="506" y="1152" text-anchor="middle">a worker holds the lease</text>
+<rect class="pill p-review" x="605" y="1112" width="184" height="26" rx="6"/>
+<text class="lh" x="697" y="1130" text-anchor="middle">Reviewing</text>
+<text class="xs muted" x="697" y="1152" text-anchor="middle">under review, or a plan for you</text>
+<rect class="pill p-done" x="796" y="1112" width="184" height="26" rx="6"/>
+<text class="lh" x="888" y="1130" text-anchor="middle">Done</text>
+<text class="xs muted" x="888" y="1152" text-anchor="middle">closed; the Merged archive</text>
+<rect class="pill p-fail" x="987" y="1112" width="184" height="26" rx="6"/>
+<text class="lh" x="1079" y="1130" text-anchor="middle">Failed</text>
+<text class="xs muted" x="1079" y="1152" text-anchor="middle">needs a person</text>
+
+<!-- Lane bodies -->
+<rect class="lane" x="32" y="1160" width="184" height="480" rx="4"/>
+<rect class="lane" x="223" y="1160" width="184" height="480" rx="4"/>
+<rect class="lane" x="414" y="1160" width="184" height="480" rx="4"/>
+<rect class="lane" x="605" y="1160" width="184" height="480" rx="4"/>
+<rect class="lane" x="796" y="1160" width="184" height="480" rx="4"/>
+<rect class="lane" x="987" y="1160" width="184" height="480" rx="4"/>
+
+<!-- Row 1: new or imported issue -->
+<text class="h2" x="40" y="1180">①  A new issue, or an imported GitHub issue, Linear issue or Slack message <tspan class="s muted" font-weight="400">— starts at once, no draft step</tspan></text>
+<rect class="card" x="230" y="1190" width="170" height="52" rx="4"/>
+<text class="s" x="236" y="1206">created ready, with the</text>
+<text class="s" x="236" y="1220">repo's check; triage: high →</text>
+<text class="s" x="236" y="1234">planned, low → No plan</text>
+<rect class="card" x="421" y="1190" width="170" height="52" rx="4"/>
+<text class="s" x="427" y="1206">Planning → Implementing</text>
+<text class="s" x="427" y="1220">→ Revising on findings,</text>
+<text class="s" x="427" y="1234">in a worktree per run (bridge)</text>
+<rect class="card" x="612" y="1190" width="170" height="52" rx="4"/>
+<text class="s" x="618" y="1206">check, review, verifying;</text>
+<text class="s" x="618" y="1220">plans never park here</text>
+<text class="s" x="618" y="1234">(plan approval is auto)</text>
+<rect class="card" x="803" y="1190" width="170" height="52" rx="4"/>
+<text class="s" x="809" y="1206">Deliver: commit, open the</text>
+<text class="s" x="809" y="1220">PR, watch checks → closed.</text>
+<text class="s" x="809" y="1234">Merged once GitHub says so</text>
+<rect class="card" x="994" y="1190" width="170" height="52" rx="4"/>
+<text class="s" x="1000" y="1206">escalated, or the worker</text>
+<text class="s" x="1000" y="1220">asked a question → ⑤</text>
+<line class="edge" x1="401" y1="1216" x2="419" y2="1216"/>
+<line class="edge" x1="592" y1="1216" x2="610" y2="1216"/>
+<line class="edge" x1="783" y1="1216" x2="801" y2="1216"/>
+<path class="edge back" d="M 770 1190 Q 925 1150 1079 1188"/>
+
+<!-- Row 2: imported pull request -->
+<text class="h2" x="40" y="1264">②  An imported pull request <tspan class="s muted" font-weight="400">— someone else's finished work, so it becomes a review card</tspan></text>
+<rect class="card" x="230" y="1274" width="170" height="64" rx="4"/>
+<text class="s" x="236" y="1290">imported with instructions:</text>
+<text class="s" x="236" y="1304">sent as a follow-up, runs</text>
+<text class="s" x="236" y="1318">as ordinary work → ①</text>
+<rect class="card" x="612" y="1274" width="170" height="64" rx="4"/>
+<text class="s" x="618" y="1290">a plain row the coordinator</text>
+<text class="s" x="618" y="1304">never dispatches. Auto review</text>
+<text class="s" x="618" y="1318">(headless pi) → findings in</text>
+<text class="s" x="618" y="1332">Activity; the verdict is yours</text>
+<rect class="card" x="803" y="1274" width="170" height="64" rx="4"/>
+<text class="s" x="809" y="1290">when GitHub reports it</text>
+<text class="s" x="809" y="1304">merged (polled every 10 min)</text>
+<rect class="card" x="994" y="1274" width="170" height="64" rx="4"/>
+<text class="s" x="1000" y="1290">review did not finish →</text>
+<text class="s" x="1000" y="1304">Review again, in the drawer</text>
+<line class="edge" x1="783" y1="1306" x2="801" y2="1306"/>
+<line class="edge back" x1="610" y1="1306" x2="402" y2="1306"/>
+<text class="xs muted" x="506" y="1299" text-anchor="middle">with instructions</text>
+<path class="edge back" d="M 770 1274 Q 925 1236 1079 1272"/>
+
+<!-- Row 3: follow up -->
+<text class="h2" x="40" y="1360">③  Follow up, or Fix up PR <tspan class="s muted" font-weight="400">— on any card, Done included</tspan></text>
+<rect class="card" x="230" y="1370" width="170" height="52" rx="4"/>
+<text class="s" x="236" y="1386">reopens in Ready; the</text>
+<text class="s" x="236" y="1400">message is saved in Activity;</text>
+<text class="s" x="236" y="1414">reuses the retained worktree</text>
+<rect class="card" x="803" y="1370" width="170" height="52" rx="4"/>
+<text class="s" x="809" y="1386">write instructions, or Fix</text>
+<text class="s" x="809" y="1400">up PR fills them in →</text>
+<text class="s" x="809" y="1414">Send and run</text>
+<line class="edge back" x1="801" y1="1396" x2="402" y2="1396"/>
+<text class="xs muted" x="697" y="1380" text-anchor="middle">an active worker must</text>
+<text class="xs muted" x="697" y="1391" text-anchor="middle">confirm cancellation first</text>
+<text class="xs muted" x="506" y="1391" text-anchor="middle">then back through ①</text>
+
+<!-- Row 4: halt / resume -->
+<text class="h2" x="40" y="1444">④  Halt and Resume <tspan class="s muted" font-weight="400">— Delete halts first, then removes</tspan></text>
+<rect class="card" x="39" y="1454" width="170" height="52" rx="4"/>
+<text class="s" x="45" y="1470">stays Paused until Resume.</text>
+<text class="s" x="45" y="1484">Also here: an issue another</text>
+<text class="s" x="45" y="1498">tool left unapproved (Run)</text>
+<rect class="card" x="421" y="1454" width="170" height="52" rx="4"/>
+<text class="s" x="427" y="1470">Halt: a new lease epoch fences</text>
+<text class="s" x="427" y="1484">the worker, cancel by run id;</text>
+<text class="s" x="427" y="1498">stale results are refused</text>
+<line class="edge back" x1="419" y1="1480" x2="211" y2="1480"/>
+<text class="xs muted" x="315" y="1473" text-anchor="middle">halted; ignored by dispatch</text>
+<line class="edge" x1="211" y1="1496" x2="300" y2="1496"/>
+<text class="xs muted" x="216" y="1522">Resume: a new run in the same checkout → Ready, then ①</text>
+
+<!-- Row 5: where a person is needed -->
+<text class="h2" x="40" y="1540">⑤  Where a person is needed <tspan class="s muted" font-weight="400">— the board marks these cards; GET /api/attention lists them</tspan></text>
+<rect class="card" x="421" y="1550" width="170" height="52" rx="4"/>
+<text class="s" x="427" y="1566">Interrupted: the lease expired</text>
+<text class="s" x="427" y="1580">while a worker held it; a</text>
+<text class="s" x="427" y="1594">coordinator recovers it</text>
+<rect class="card" x="612" y="1550" width="170" height="52" rx="4"/>
+<text class="s" x="618" y="1566">Plan ready: parked by a</text>
+<text class="s" x="618" y="1580">coordinator started in Pi;</text>
+<text class="s" x="618" y="1594">approve or reject it in Pi</text>
+<rect class="card" x="803" y="1550" width="170" height="40" rx="4"/>
+<text class="s" x="809" y="1566">delivered: the PR is open;</text>
+<text class="s" x="809" y="1580">merge it, or Follow up</text>
+<rect class="card" x="994" y="1550" width="170" height="76" rx="4"/>
+<text class="s" x="1000" y="1566">Needs your decision: answer</text>
+<text class="s" x="1000" y="1580">in Activity → Submit decision</text>
+<text class="s" x="1000" y="1594">and resume (same worktree).</text>
+<text class="s" x="1000" y="1608">Escalated: Run again, with</text>
+<text class="s" x="1000" y="1622">optional acceptance criteria</text>
+<line class="edge back" x1="992" y1="1614" x2="300" y2="1614"/>
+<text class="xs muted" x="888" y="1608" text-anchor="middle">→ Ready, then ①</text>
+
+<!-- Footer -->
+<text class="s muted" x="32" y="1660">GET /api/attention lists every card that needs a person, by kind: decision · plan · escalated · interrupted · review-ready · review-failed · unreviewed · draft · halted · delivered.</text>
+<text class="s muted" x="32" y="1674">The board tells nobody anything; whoever wants to know asks. Imports take one pasted link (GitHub issue or PR, Linear issue or list, Slack message), or POST /api/projects/&lt;id&gt;/import.</text>
+</svg>

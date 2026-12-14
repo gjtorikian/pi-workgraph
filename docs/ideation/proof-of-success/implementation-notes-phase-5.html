@@ -1,0 +1,221 @@
+<!doctype html>
+<!--
+  Implementation-notes shell — copied VERBATIM by execute-spec on the first logged entry.
+  This file is the single owner of the implementation-notes format. Do not restate its
+  structure or styles elsewhere; change the format here and every future phase inherits it.
+  Copier substitutes: 5 (phase number, twice), proof-of-success, 2026-11-19, Diff guards —
+  then deletes the example entry and appends real ones inside <main class="doc-content">.
+-->
+<html lang="en" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Implementation Notes — Phase 5</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f3;
+        --fg: #191b1d;
+        --muted: #50555a;
+        --border: #dededf;
+        --accent: #2b46c7;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #131417;
+          --fg: #e9e9e4;
+          --muted: #a8aaa6;
+          --border: #2d3036;
+          --accent: #93a7ff;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0 auto;
+        max-width: 46rem;
+        padding: 2rem 1.25rem 4rem;
+        background: var(--bg);
+        color: var(--fg);
+        font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .doc-header { border-bottom: 1px solid var(--border); padding-bottom: 1rem; margin-bottom: 2rem; }
+      .doc-header h1 { margin: 0 0 0.25rem; font-size: 1.5rem; }
+      .doc-meta { margin: 0; color: var(--muted); font-size: 0.875rem; }
+      .note-entry { border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; }
+      .note-entry h3 { margin: 0 0 0.75rem; font-size: 1.05rem; color: var(--accent); }
+      .note-entry dl { margin: 0; }
+      .note-entry dt { font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-top: 0.75rem; }
+      .note-entry dt:first-child { margin-top: 0; }
+      .note-entry dd { margin: 0.15rem 0 0; }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.9em;
+        background: color-mix(in srgb, var(--fg) 8%, transparent);
+        padding: 0.1em 0.3em;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="doc-header">
+      <h1>Implementation Notes — Phase 5</h1>
+      <p class="doc-meta">proof-of-success · 2026-11-19 · Diff guards</p>
+    </header>
+    <main class="doc-content">
+      <section class="note-entry">
+        <h3>The frozen bar — setup, testGlobs and the plan's paths are frozen at claim</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec reads <code>check.setup</code>, <code>check.testGlobs</code> and the plan's targets live. The decision log says the whole bar is frozen at claim, because settings are re-read from a file in the checkout and plan comments are appended to a trail an implementer can reach.</dd>
+          <dt>Decision</dt>
+          <dd>All three are optional fields on <code>Bar</code> (<code>setup</code>, <code>testGlobs</code>, <code>planTargets</code>), left out when unset so existing digests do not move, and read back by <code>parseBar</code> after a restart. <code>buildBar</code> takes the plan's paths as a third argument; the drift comparison passes the frozen ones back, so a plan comment appended later is neither a change nor a new bar.</dd>
+          <dt>Alternative</dt>
+          <dd>Reading them live, as written. An implementer could then set <code>testGlobs</code> to match nothing, set <code>setup</code> to <code>exit 1</code>, or append a wider plan, and turn the guards into <code>pass</code> or <code>unknown</code>.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Base receipt — the orchestration lives in the coordinator</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec signs <code>baseReceipt(run)</code> in <code>src/check.ts</code> and <code>unprovenTests(run, files)</code> in <code>src/guards.ts</code>. Both need the store's log path, the abort handle of a held run and <code>stillHeld</code>, which are coordinator closure state (as <code>ensureReceipt</code> already is).</dd>
+          <dt>Decision</dt>
+          <dd><code>src/guards.ts</code> and <code>src/snapshot.ts</code> hold the pure parts (matching, the three diffs, <code>testChanges</code>, <code>addedLines</code>, <code>withWorktree</code>, <code>checkoutPaths</code>). <code>baseReceipt</code>, <code>unprovenTests</code> and <code>evaluateGuards</code> are closures beside <code>ensureReceipt</code>. Every command they run registers in <code>checksInFlight</code>, so teardown, a lost lease and a halt stop it.</dd>
+          <dt>Alternative</dt>
+          <dd>Module functions that take the log path, the abort map and <code>stillHeld</code> as arguments. More plumbing for the same behavior, and nothing else would call them.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Base receipt — its own record, never blocking, looked up across runs</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says the base result is cached per tree and written as a receipt comment. Under the existing receipt marker it would join <code>listReceipts</code> (about thirty assertions, and the numbering of check logs) and collide with the result's receipt when the two trees are equal. <code>receiptFor</code> is scoped to one run on purpose.</dd>
+          <dt>Decision</dt>
+          <dd>A marker of its own, <code>workgraph-proof base-receipt</code>, with <code>recordBaseReceipt</code> (never rejects) and <code>baseReceiptFor</code> (by tree, command digest and setup digest, any run). The in-memory cache has the same key. An <code>unknown</code> is not cached. Guard logs are named <code>base-…</code>, <code>setup-…</code>, <code>tests-…</code>, never a number.</dd>
+          <dt>Alternative</dt>
+          <dd>Reusing <code>recordReceipt</code>. A lost write would then escalate work over a record nothing closes on.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Base rule — applied in the judgment loop only, under enforce</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says to use the base receipt in the check gate when the change's check fails. <code>evaluateCheck</code> also serves one-shot work.</dd>
+          <dt>Decision</dt>
+          <dd>The rule sits in the judgment loop's violation branch, which exists only under <code>enforce</code>. A red base escalates with <code>the check already fails on the base tree</code>; an undeterminable base changes nothing. When no <code>check.setup</code> is configured the reason says a fresh worktree has no installed dependencies. A failed one-shot is promoted to reviewed as before and meets the rule on its next claim.</dd>
+          <dt>Alternative</dt>
+          <dd>Applying it in <code>finishOneshot</code> too. It would change the one-shot promotion path the spec does not mention.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Round and decision — a guard question is marked by the core, not recognized by its text</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says <code>allow</code> to a guard question records an allowance, and that the record says <code>allowed by &lt;actor&gt;</code>. It does not say how a guard question is told from an executor's, or where the actor is kept.</dd>
+          <dt>Decision</dt>
+          <dd>Two more metadata keys: <code>workgraph_decision_gate</code> (the gates a pending decision is about, written by <code>requestGuardDecision</code>, written empty by every executor question, cleared when answered) and <code>workgraph_guard_allowed_by</code> (the answering actor, in the same write as the allowance). The tool's reply says whether the answer allowed anything. The override release clears all four guard keys.</dd>
+          <dt>Alternative</dt>
+          <dd>Matching the question's text. An executor can park a question that reads exactly like a guard's, and a human answering <code>allow</code> would then switch a guard off.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Round and decision — guard rounds are counted per claim, in memory</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec compares <code>attempt - 1 - &lt;number of guard rounds&gt;</code> with the bound. <code>workgraph_guard_rounds</code> lists gates and outlives a claim, while <code>workgraph_attempt</code> starts over at every claim, and two guards can share one round.</dd>
+          <dt>Decision</dt>
+          <dd><code>CoordinatorRun.guardRounds</code> counts the rounds a guard started in this claim; other callers of <code>reviseAfterBlock</code> are charged <code>max(0, attempt - 1 - guardRounds)</code>, and a guard round skips the bound. After a restart the count is rebuilt as <code>min(gates spent, attempt - 1)</code>. The gate list is written in the transition's own fields, so a transition that loses its race spends nothing.</dd>
+          <dt>Alternative</dt>
+          <dd>Subtracting the length of the metadata list. After a re-claim, or after one round shared by two guards, a reviewer's round would go uncharged.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Round and decision — two guards on one tree share a round; an allowed gate always records pass</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec does not say what happens when two guards violate on one tree, or whether an allowed gate is still evaluated.</dd>
+          <dt>Decision</dt>
+          <dd>One revision carries one finding per violating guard, and all of them are added to the spent list. If any violating guard already had its round, the issue parks with a question naming all of them. An allowed gate records <code>pass</code> with <code>allowed by &lt;actor&gt;</code> and the files; the worktree run of <code>unproven-tests</code> is skipped for it.</dd>
+          <dt>Alternative</dt>
+          <dd>One round per guard in sequence, which would cost up to three implementer runs for what one message can say.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>scope — <code>scopeGuard</code> takes no <code>manifestChanged</code> flag</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec signs <code>scopeGuard(changed, targets, globs, manifestChanged: boolean)</code> and also says a lockfile is exempt when a manifest in the same directory changed. One boolean cannot express that in a monorepo, and the spec lists no manifests.</dd>
+          <dt>Decision</dt>
+          <dd>The function computes it from <code>changed</code>: each lockfile is exempt only when its own manifest, in its own directory, is among the changed paths. <code>targets</code> may be <code>undefined</code> (no approved plan), so both not-applicable cases are decided in one place.</dd>
+          <dt>Alternative</dt>
+          <dd>Keeping the flag. A lockfile in one package would be excused by another package's manifest.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>scope — a dotted symbol is not a path unless a file by that name exists</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec's rule makes <code>Config.load</code> path-like: no whitespace, no parenthesis, ends in an extension. A plan whose only targets are such names would put every changed file out of scope.</dd>
+          <dt>Decision</dt>
+          <dd>At evaluation, a target with no <code>/</code> and no glob character counts only if a file by that name exists in the base tree or the result tree. Dropping a target can only widen <code>not-applicable</code>; it never adds a violation. Absolute targets are made relative to the checkout at claim, and <code>./</code>, backticks, trailing punctuation and <code>:line</code> are stripped.</dd>
+          <dt>Alternative</dt>
+          <dd>A lexical rule on the extension. No such rule separates <code>Config.load</code> from <code>config.yaml</code>.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Evaluation — guards run with review off, and report unknown with no tree</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec names <code>judgeInner</code> only. It does not say whether the guards run when <code>review</code> is <code>off</code>, for one-shot work, or with no result tree.</dd>
+          <dt>Decision</dt>
+          <dd>They run before the review-off branch, as the check does. With no tree (<code>tree-binding</code> off, or unknown under observe) each records <code>unknown</code> with the reason. One-shot work is not guarded; the README says so. <code>unproven-tests</code> is <code>unknown</code>, never <code>pass</code>, when the change's own check did not pass on the tree. Eleven exact assertions in six suites gained three entries.</dd>
+          <dt>Alternative</dt>
+          <dd>Recording nothing with no tree. A guard that is silently absent is what the gate report's <code>unknown</code> column exists to show.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Settings — <code>testGlobs</code> replaces the defaults, and an empty list is an error</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec does not say whether <code>check.testGlobs</code> extends or replaces the defaults, what an empty array means, or how it is validated. Validation lives in <code>src/check.ts</code>, not <code>src/settings.ts</code>.</dd>
+          <dt>Decision</dt>
+          <dd>It replaces them. It must be a non-empty array of non-empty strings; anything else is a <code>CheckConfigError</code> that stops dispatch, like the rest of the block.</dd>
+          <dt>Alternative</dt>
+          <dd>Treating an empty list as "no tests". That would switch two guards off without a word.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Gate report — <code>unknown</code> is listed for the diff guards only</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says <code>workgraph_gates</code> shows unknowns per guard. Several report lines are pinned by tests and the README.</dd>
+          <dt>Decision</dt>
+          <dd><code>GateSummary.unknown</code> is counted for every gate, and the report line appends <code>, N unknown (ids)</code> only for a diff guard with at least one. For the other four gates an <code>unknown</code> already blocks, so the first two columns count it.</dd>
+          <dt>Alternative</dt>
+          <dd>Appending it for every gate, which would change pinned lines for no new information.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Existing suites — fixtures repaired, not gates switched off</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Twelve cases used a check that fails on every tree (<code>exit 1</code>, <code>sleep 30</code>, <code>kill -9 $$</code>, <code>test -f fixed.txt</code>), so under the base rule they escalate instead of starting a revision. The decision log rejects suites that set gates explicitly.</dd>
+          <dt>Decision</dt>
+          <dd>Ten commands now pass on the base and fail on the implementer's tree (for example <code>echo boom; test ! -f feature.txt</code>). Two cases in <code>test/check-waiver.test.ts</code> that are not about the revision path now expect <code>escalated</code>. The bridge planner pin and the settings key list were updated on purpose.</dd>
+          <dt>Alternative</dt>
+          <dd>Setting <code>check</code> or the guards to <code>observe</code> in those suites.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Codebase surprise — <code>treeOf</code> missed a same-size edit made in the second the index was written</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The new suite failed about one run in three. <code>treeOf</code> copies the index to a temporary file, and the copy got a fresh modification time. Git trusts a cached stat only for files changed before the index was written, so a same-size overwrite in that second read as no change, and the snapshot named the old content.</dd>
+          <dt>Decision</dt>
+          <dd>The copy now keeps the original's modification time (two lines in <code>src/snapshot.ts</code>). A regression case in <code>test/diff-guards.test.ts</code> fails without it. The guards read these trees, so a tree that omits an edit is a missed violation.</dd>
+          <dt>Alternative</dt>
+          <dd>Changing only the fixtures to avoid same-size edits. The defect is in phase 2 code and affects every record that names a tree.</dd>
+        </dl>
+      </section>
+    </main>
+  </body>
+</html>

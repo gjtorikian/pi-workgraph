@@ -1,0 +1,401 @@
+<!doctype html>
+<!--
+  Implementation-notes shell — copied VERBATIM by execute-spec on the first logged entry.
+  This file is the single owner of the implementation-notes format. Do not restate its
+  structure or styles elsewhere; change the format here and every future phase inherits it.
+  Copier substitutes: {N} (phase number, twice), {PROJECT}, {DATE}, {PHASE DESCRIPTION} —
+  then deletes the example entry and appends real ones inside <main class="doc-content">.
+-->
+<html lang="en" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Implementation Notes — Phase 1</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f3;
+        --fg: #191b1d;
+        --muted: #50555a;
+        --border: #dededf;
+        --accent: #2b46c7;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #131417;
+          --fg: #e9e9e4;
+          --muted: #a8aaa6;
+          --border: #2d3036;
+          --accent: #93a7ff;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0 auto;
+        max-width: 46rem;
+        padding: 2rem 1.25rem 4rem;
+        background: var(--bg);
+        color: var(--fg);
+        font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .doc-header { border-bottom: 1px solid var(--border); padding-bottom: 1rem; margin-bottom: 2rem; }
+      .doc-header h1 { margin: 0 0 0.25rem; font-size: 1.5rem; }
+      .doc-meta { margin: 0; color: var(--muted); font-size: 0.875rem; }
+      .note-entry { border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; }
+      .note-entry h3 { margin: 0 0 0.75rem; font-size: 1.05rem; color: var(--accent); }
+      .note-entry dl { margin: 0; }
+      .note-entry dt { font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-top: 0.75rem; }
+      .note-entry dt:first-child { margin-top: 0; }
+      .note-entry dd { margin: 0.15rem 0 0; }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.9em;
+        background: color-mix(in srgb, var(--fg) 8%, transparent);
+        padding: 0.1em 0.3em;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="doc-header">
+      <h1>Implementation Notes — Phase 1</h1>
+      <p class="doc-meta">proof-of-success · 2026-11-19 · Gate modes and durable proof records</p>
+    </header>
+    <main class="doc-content">
+      <section class="note-entry">
+        <h3>Policy validation — what an invalid policy stops, and what it does not</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>
+            The spec makes <code>resolveConfig</code> throw and says to add a catch at any
+            <code>getConfig()</code> call site in the coordinator and <code>src/index.ts</code>
+            that lacks one. The scout found the reach is wider: the heartbeat (fired from
+            <code>setInterval</code>), teardown, the completion handler, both executor
+            adapters, the sweep and the compaction takeover all resolve config. The new
+            settings source is re-read on every call, so a typo saved mid-session reaches
+            all of them.
+          </dd>
+          <dt>Decision</dt>
+          <dd>
+            Two readers. <code>resolveConfig</code> throws, and only the coordinator and the
+            tools use it. A new <code>resolveConfigWithoutPolicy</code> skips the policy and
+            is what <code>src/index.ts</code> hands to the adapters, the sweep and its own
+            session handlers, and what <code>src/compaction.ts</code> reads; its return type
+            omits <code>policy</code>, so reading a policy off it is a type error. (It is
+            still assignable to <code>WorkgraphConfig</code>, because <code>policy</code> is
+            optional there, so the wiring in <code>src/index.ts</code> is what keeps it away
+            from the coordinator.)
+            Inside the coordinator, <code>currentConfig()</code> throws (tick, reconciliation,
+            the judgment loop) and <code>heldConfig()</code> never does (heartbeat, teardown,
+            completion handling, an in-flight revision): it logs the message and keeps the
+            last config that resolved. The result: an invalid policy stops claiming and
+            judging, the coordinator keeps renewing and releasing what it holds, and a run
+            already in flight proceeds to judgment and waits there. Files touched beyond the
+            spec's table for this: <code>src/index.ts</code>, <code>src/compaction.ts</code>.
+            The tools were left as they are, so every tool but <code>workgraph_init</code>
+            fails with the policy message. That matches how an invalid
+            <code>--workgraph-finalization</code> already behaves, and it is the one place a
+            user is sure to see the error.
+          </dd>
+          <dt>Alternative</dt>
+          <dd>
+            A try/catch at each site with a site-specific default. Rejected because the
+            defaults are wrong for work in flight: a caught error at
+            <code>finishOneshot</code> would read "no finalization configured" and close
+            without the caller's finalization step. Also considered: making the tools
+            tolerant so <code>workgraph_heartbeat</code> and <code>workgraph_release</code>
+            keep working under a bad policy. Not done; it would leave a console line as the
+            only signal that dispatch has stopped.
+          </dd>
+        </dl>
+      </section>
+
+      <section class="note-entry">
+        <h3>Policy validation — knob values are checked, and errors name their source</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>
+            The spec lists the rejected inputs as a non-object, an unknown tier, an unknown
+            knob, an unknown gate and an unknown mode. It does not say whether
+            <code>maxRevisions</code>, <code>requireAuthorIndependence</code> and
+            <code>escalate</code> values are checked, or whether a message says which of the
+            three sources held the bad value.
+          </dd>
+          <dt>Decision</dt>
+          <dd>
+            <code>validatePolicyOverrides</code> also rejects a <code>maxRevisions</code>
+            that is not a whole number of 0 or more, an independence object with an unknown
+            axis or a non-boolean value, and an <code>escalate</code> other than
+            <code>"block"</code>. The function returns a typed <code>PolicyOverrides</code>
+            from <code>unknown</code>, so letting <code>maxRevisions: "three"</code> through
+            would make the type a lie and the revision bound never trip. Separately,
+            <code>policyValue</code> appends <code>(set by workgraph-policy/WORKGRAPH_POLICY)</code>
+            or <code>(set by the "workgraph.policy" setting)</code> to every message. The
+            spec's <code>gateMode</code> wording is unchanged inside it.
+          </dd>
+          <dt>Alternative</dt>
+          <dd>
+            Validating only the five listed cases and casting the rest. That keeps today's
+            silent acceptance of a wrong-typed knob.
+          </dd>
+        </dl>
+      </section>
+
+      <section class="note-entry">
+        <h3>Settings — the project policy replaces the global one whole</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>
+            The spec says the source order is flag, environment, then the
+            <code>workgraph.policy</code> setting, "matching the other settings-backed
+            options". Those options disagree: <code>planApproval</code> takes the project
+            value or else the global one, while <code>executors</code> merges the two per key.
+            <code>src/settings.ts</code> also states that a settings typo must never take the
+            extension down, which the contract's "an invalid policy stops dispatch"
+            contradicts.
+          </dd>
+          <dt>Decision</dt>
+          <dd>
+            Project over global, whole value, as <code>subagentsExecutor</code> does. Two
+            files merged tier by tier would hide which file set a gate's mode.
+            <code>parseWorkgraphSettings</code> stays non-throwing and carries the policy
+            through as raw JSON, valid or not; <code>config.ts</code> validates it. The module
+            comment now names <code>policy</code> as the one exception to its rule. An empty
+            string in settings is treated as unset, as it is for the flag.
+          </dd>
+          <dt>Alternative</dt>
+          <dd>Merging project over global per tier and per gate.</dd>
+        </dl>
+      </section>
+
+      <section class="note-entry">
+        <h3>Review gate — with the gate off, a reported failure escalates</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>
+            The spec says <code>off</code> skips reviewer selection and falls through to the
+            existing pass tail. The judgment loop judges every implementation outcome,
+            including <code>failure</code> and <code>blocked</code>, on the grounds that "the
+            reviewer decides what a failure means". With no reviewer, falling through would
+            close work whose own implementer reported that it failed.
+          </dd>
+          <dt>Decision</dt>
+          <dd>
+            Under <code>off</code> only a reported <code>success</code> is accepted. Any other
+            outcome escalates from <code>judging</code> with a reason that says the review
+            gate is off. This is the rule the one-shot path already applies, which is the
+            other path that closes without a review.
+          </dd>
+          <dt>Alternative</dt>
+          <dd>The literal fall-through, which accepts whatever the implementer returned.</dd>
+        </dl>
+      </section>
+
+      <section class="note-entry">
+        <h3>Review gate — the pass tail became its own function</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>
+            The pass tail sat at the bottom of the loop and used three values that do not
+            exist when no review ran: the reviewer's <code>completion.executionId</code>, the
+            verdict <code>summary</code>, and an <code>attempt</code> computed after reviewer
+            selection.
+          </dd>
+          <dt>Decision</dt>
+          <dd>
+            The tail moved, unchanged, into <code>acceptAndClose(run, author, summary,
+            executionId)</code>. The <code>off</code> path calls it with the summary
+            <code>review off</code> and the implementation's execution id, so
+            <code>workgraph_last_verdict</code> and the <code>judgment-closed</code> audit
+            both say no review happened. <code>attempt</code> is now computed at the top of
+            the iteration.
+          </dd>
+          <dt>Alternative</dt>
+          <dd>
+            Wrapping the whole review in <code>if (mode !== "off")</code>. Rejected because
+            the block is full of early <code>return</code> and <code>continue</code> exits,
+            and re-indenting it would have hidden them in the diff.
+          </dd>
+        </dl>
+      </section>
+
+      <section class="note-entry">
+        <h3>Verdict durability — the rule covers verdicts that were attempted</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>
+            The decision log says verdict durability is unconditional with no mode, and the
+            contract says an issue cannot close unless its verdict record was written. The
+            spec's own <code>review: off</code> path closes with no verdict, and one-shot work
+            closes with none today.
+          </dd>
+          <dt>Decision</dt>
+          <dd>
+            Implemented as written where a review ran: a failed verdict write escalates under
+            <code>enforce</code> and <code>observe</code> alike, before any gate result is
+            recorded. Under <code>off</code> no verdict is attempted, so there is nothing to
+            lose; the suite has a case that states this. No mode was added, so the decision
+            log entry holds. The README says the rule applies to a reviewer's verdict.
+          </dd>
+          <dt>Alternative</dt>
+          <dd>
+            Writing a placeholder verdict record under <code>off</code> so every close has
+            one. That would record a judgment nobody made.
+          </dd>
+        </dl>
+      </section>
+
+      <section class="note-entry">
+        <h3>Verdict durability — the test fails the real store instead of mocking it</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>
+            The spec suggests a partial <code>vi.mock</code> of <code>src/store.ts</code>,
+            with a <code>writeComment</code> seam on <code>CoordinatorDeps</code> as the
+            fallback. <code>vi.mock</code> is used nowhere in the repo and
+            <code>test/helpers/scratch.ts</code> forbids mocking the store.
+          </dd>
+          <dt>Decision</dt>
+          <dd>
+            <code>failCommentWrites(dir, prefix)</code> in <code>test/helpers/scratch.ts</code>
+            opens a second connection to the scratch database and installs a
+            <code>BEFORE INSERT</code> trigger that aborts any comment starting with the
+            prefix. The store's own <code>addComment</code> throws for that write only, so
+            the escalation audit, which goes through the same comment surface, still lands
+            and the tests read it back. No production seam was added. Checked by removing the
+            rethrow from <code>recordVerdict</code>: five of the nine cases fail.
+          </dd>
+          <dt>Alternative</dt>
+          <dd>The <code>writeComment</code> dependency, which adds a production seam used only by one test.</dd>
+        </dl>
+      </section>
+
+      <section class="note-entry">
+        <h3>Gate report — an issue counts if the gate ever blocked it</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>
+            A revision loop writes one gate record per review: a violation, then a pass. The
+            spec says the report lists the issues a gate blocked and would have blocked, and
+            does not say which record decides.
+          </dd>
+          <dt>Decision</dt>
+          <dd>
+            <code>workgraph_gates</code> counts an issue once per column if any of its records
+            blocked or would have blocked. The report answers "what is this gate doing to my
+            work", and a gate that forced a revision did block that issue.
+            <code>workgraph_status</code> shows the latest record per gate instead, since it
+            describes where one issue stands now. A gate with records but no blocks prints
+            <code>0 blocked, 0 would block</code>; a gate with none prints
+            <code>no records</code>.
+          </dd>
+          <dt>Alternative</dt>
+          <dd>Counting only each issue's latest record, which would report zero blocks for a gate whose every violation was later fixed.</dd>
+        </dl>
+      </section>
+
+      <section class="note-entry">
+        <h3>Shared test config — builder functions, sixteen files, and one grep</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>
+            The spec asks each suite to spread <code>BASE_TEST_CONFIG</code> with
+            <code>policy: PRE_PROOF_POLICY</code>, and separately requires that
+            <code>grep -ln "WorkgraphConfig = {" test src</code> return only
+            <code>test/helpers/config.ts</code>. The prescribed rewrite still matches that
+            grep, as does every harness line that derives a config. Harnesses also merged
+            overrides with a plain spread, so <code>{ high: { maxRevisions: 1 } }</code> in
+            <code>test/judgment.test.ts</code> would have replaced the pin. The decision log
+            counts fourteen suites; there are fifteen, plus an inline literal in
+            <code>test/reclaim.test.ts</code>.
+          </dd>
+          <dt>Decision</dt>
+          <dd>
+            <code>test/helpers/config.ts</code> exports two builders. <code>preProofConfig(overrides)</code>
+            returns the base timers, the suite's keys, and <code>PRE_PROOF_POLICY</code> with
+            any <code>policy</code> override merged over it per tier and per gate; it is safe
+            to re-apply, so harnesses call <code>preProofConfig({ ...CONFIG, ...overrides })</code>.
+            <code>shippedConfig(overrides)</code> is the same without the pin, for the two new
+            suites. All sixteen files were moved, and the grep now names the helper alone.
+            To keep it that way, the production <code>DEFAULT_CONFIG</code> in
+            <code>src/config.ts</code> is declared with <code>satisfies WorkgraphConfig</code>
+            rather than a type annotation.
+          </dd>
+          <dt>Alternative</dt>
+          <dd>The literal spread in each suite, which fails the grep and loses the pin under an override.</dd>
+        </dl>
+      </section>
+
+      <section class="note-entry">
+        <h3>Store — the prefix query is a full scan, and exact</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>
+            The spec's failure-modes table calls the report "one indexed LIKE scan". The only
+            index on <code>comments</code> is <code>(issue_id, id)</code>, and SQLite's
+            <code>LIKE</code> ignores ASCII case and treats <code>%</code> and <code>_</code>
+            in the prefix as wildcards.
+          </dd>
+          <dt>Decision</dt>
+          <dd>
+            <code>listCommentsByPrefix</code> escapes the prefix for <code>LIKE</code> and then
+            filters with <code>startsWith</code>, so the match is exact and case-sensitive. It
+            reads the comments table once. No index was added: the store has no migration
+            mechanism, which the decision log already rules out working around. The code
+            comment says it is a full scan.
+          </dd>
+          <dt>Alternative</dt>
+          <dd>An expression index on the text prefix, which needs a schema change.</dd>
+        </dl>
+      </section>
+
+      <section class="note-entry">
+        <h3>Documentation — README gained a Gates section; CHANGELOG was not edited</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>
+            The spec says to update the README's "Policy section (near line 433)" and to state
+            the breaking change in the CHANGELOG entry. Line 433 was one row of the
+            configuration table, and <code>CHANGELOG.md</code> is written only by release
+            commits, from commit messages.
+          </dd>
+          <dt>Decision</dt>
+          <dd>
+            Added <code>### Gates</code> under Configuration: the seven gates, the three modes,
+            the defaults, the settings key, what an invalid policy stops, the
+            <code>gateMode</code> migration, the report tool and the verdict rule. It says
+            plainly that only <code>review</code> is evaluated in this release. Also updated:
+            the tool count and table, the policy row, the state-transition block and the audit
+            section. <code>CHANGELOG.md</code> is untouched. The phase commit needs a
+            <code>feat!:</code> subject and a <code>BREAKING CHANGE:</code> footer naming
+            <code>gateMode</code> and <code>gates.review</code>, or the release notes will not
+            carry the break.
+          </dd>
+          <dt>Alternative</dt>
+          <dd>Hand-editing <code>CHANGELOG.md</code>, which the next release would overwrite or duplicate.</dd>
+        </dl>
+      </section>
+
+      <section class="note-entry">
+        <h3>Proof records — the 400-character cap includes the marker</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>
+            The spec says a gate record's <code>reason</code> is "capped at 400 chars".
+            <code>src/verdict.ts</code> caps at 400 and then appends a truncation marker, so
+            its strings can reach 412.
+          </dd>
+          <dt>Decision</dt>
+          <dd>
+            A recorded <code>reason</code> is never longer than 400 characters; a longer one is
+            cut so that the marker fits inside the cap. <code>recordGate</code> also returns
+            without writing when the mode is <code>off</code>, rather than relying on callers
+            never to pass one.
+          </dd>
+          <dt>Alternative</dt>
+          <dd>Reusing the verdict module's cap-then-append, which contradicts "capped at 400".</dd>
+        </dl>
+      </section>
+    </main>
+  </body>
+</html>

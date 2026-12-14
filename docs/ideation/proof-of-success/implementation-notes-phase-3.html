@@ -1,0 +1,287 @@
+<!doctype html>
+<!--
+  Implementation-notes shell — copied VERBATIM by execute-spec on the first logged entry.
+  This file is the single owner of the implementation-notes format. Do not restate its
+  structure or styles elsewhere; change the format here and every future phase inherits it.
+  Copier substitutes: 3 (phase number, twice), proof-of-success, 2026-11-19, Core-run check and waiver —
+  then deletes the example entry and appends real ones inside <main class="doc-content">.
+-->
+<html lang="en" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Implementation Notes — Phase 3</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f3;
+        --fg: #191b1d;
+        --muted: #50555a;
+        --border: #dededf;
+        --accent: #2b46c7;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #131417;
+          --fg: #e9e9e4;
+          --muted: #a8aaa6;
+          --border: #2d3036;
+          --accent: #93a7ff;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0 auto;
+        max-width: 46rem;
+        padding: 2rem 1.25rem 4rem;
+        background: var(--bg);
+        color: var(--fg);
+        font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .doc-header { border-bottom: 1px solid var(--border); padding-bottom: 1rem; margin-bottom: 2rem; }
+      .doc-header h1 { margin: 0 0 0.25rem; font-size: 1.5rem; }
+      .doc-meta { margin: 0; color: var(--muted); font-size: 0.875rem; }
+      .note-entry { border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; }
+      .note-entry h3 { margin: 0 0 0.75rem; font-size: 1.05rem; color: var(--accent); }
+      .note-entry dl { margin: 0; }
+      .note-entry dt { font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-top: 0.75rem; }
+      .note-entry dt:first-child { margin-top: 0; }
+      .note-entry dd { margin: 0.15rem 0 0; }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.9em;
+        background: color-mix(in srgb, var(--fg) 8%, transparent);
+        padding: 0.1em 0.3em;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="doc-header">
+      <h1>Implementation Notes — Phase 3</h1>
+      <p class="doc-meta">proof-of-success · 2026-11-19 · Core-run check and waiver</p>
+    </header>
+    <main class="doc-content">
+      <section class="note-entry">
+        <h3>Check logs — <code>proof/</code> ignores itself</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says the store directory "ships its own <code>.gitignore</code>, so logs never enter a snapshot". That file names only the database files, and <code>treeOf</code> runs <code>git add -A</code>, so in repo mode a log would be a new untracked file in the tree it describes and every check would change the tree it just checked.</dd>
+          <dt>Decision</dt>
+          <dd><code>proofLogPath</code> in <code>src/store.ts</code> writes <code>proof/.gitignore</code> containing <code>*</code> when it creates the directory. It covers the logs and itself, for workspaces of any age. New workspaces also get <code>proof/</code> in the init-time <code>.gitignore</code>.</dd>
+          <dt>Alternative</dt>
+          <dd>Changing only the init-time <code>.gitignore</code>. An existing workspace is never rewritten, so every repository initialized before this release would escalate with <code>workspace keeps changing during the check</code>.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Check runner — a run ends on the process exit, not on <code>close</code></h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Spec step 1 says to resolve only on the child's <code>close</code> event. The spec's own experiment includes a command that leaves a background child and exits 0, and <code>close</code> waits for the output pipes that child still holds.</dd>
+          <dt>Decision</dt>
+          <dd>The run records the code and signal on <code>exit</code>, keeps reading while output still arrives (100 ms idle, 2 s at most), then destroys the streams. A background child is left alone, as the spec's failure table accepts.</dd>
+          <dt>Alternative</dt>
+          <dd><code>close</code>-only resolution: the background-child case would sit until the timeout and be reported as a timeout instead of a pass.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Check runner — two results the spec's experiment words differently</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The experiment expects <code>passed</code> "only for the first and the last" of its commands, and lists "a command that does not exist" next to the reason <code>could not start</code>.</dd>
+          <dt>Decision</dt>
+          <dd>Under <code>shell: true</code> a missing command is the shell's exit 127, reported as <code>exited 127</code>. <code>could not start</code> is a spawn failure (a working directory that does not exist). The log-cap command exits 0, so it passes; the test asserts the 10 MB cap, the cut note and the hash instead. The hash covers exactly the bytes written, note included, and <code>tail</code> follows the output past the cut, because the end of a long run is where its failure is.</dd>
+          <dt>Alternative</dt>
+          <dd>Treating a cut log as a failure, or spawning without a shell to get a real ENOENT. Both change what a user's command line means.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Check runner — it can be stopped</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd><code>runCheck(spec, cwd, logPath)</code> has no cancel handle. The child is detached, so nothing ends it when Pi shuts down, a lease is lost or a human halts the issue, and its timeout timer dies with the parent.</dd>
+          <dt>Decision</dt>
+          <dd>A fourth optional argument takes an <code>AbortSignal</code>. Teardown, a fencing loss in the heartbeat and the halt handler abort a run's check; the run ends with the reason <code>aborted</code> and is discarded (<code>stillHeld</code>), so no receipt or gate record is written for a run this process no longer holds.</dd>
+          <dt>Alternative</dt>
+          <dd>Leaving the process to its own timeout: up to ten minutes of a test suite running against a checkout the next session may already be using.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Receipts — the write is durable</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec does not say whether a failed receipt write blocks. Contract goal 1 rests a close on a core-written receipt.</dd>
+          <dt>Decision</dt>
+          <dd><code>recordReceipt</code> rejects with <code>ReceiptWriteError</code>, as <code>recordStamp</code> does, and the gate escalates with the write failure as the reason, under <code>observe</code> as under <code>enforce</code>.</dd>
+          <dt>Alternative</dt>
+          <dd>Fire-and-forget, like gate records: a restart would then run the check again, and a stamp could name a log hash no record backs.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Receipts — reuse is scoped to the workflow run</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec caches receipts by <code>tree + commandDigest</code>; the context map recommends reading the trail first and reusing a receipt "whether it passed or failed". Neither says across which claims.</dd>
+          <dt>Decision</dt>
+          <dd><code>receiptFor</code> matches the run id as well. A run keeps its id across a restart, so the restart case reuses the receipt and never repeats a check. A new claim is a new run and checks for itself.</dd>
+          <dt>Alternative</dt>
+          <dd>Reuse across every claim of the issue. A check that failed for a reason outside the tree (a missing dependency, a flake) could then never be retried without changing a file, and an old pass would stand in for a new run.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Check gate — a check with no result tree is <code>unknown</code></h3>
+        <dl>
+          <dt>Context</dt>
+          <dd><code>ensureReceipt(run, tree)</code> needs a tree, and every receipt names one. There is none with <code>tree-binding</code> <code>off</code>, under <code>observe</code> with an <code>unknown</code> binding, or outside git.</dd>
+          <dt>Decision</dt>
+          <dd>The command is not run and the gate records <code>unknown</code> with a reason naming the missing tree and the setting. Under the default <code>enforce</code> the issue escalates. The README states the consequence: a check needs <code>tree-binding</code> at <code>observe</code> or <code>enforce</code> in a git repository, and work outside git is waived.</dd>
+          <dt>Alternative</dt>
+          <dd>Running the check anyway and writing a receipt with no tree, which would be a receipt that proves nothing about what closed.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Check gate — "a tier that requires one" means medium or high, whatever the mode</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec's result table says <code>unknown</code> for "no check and no waiver at a tier that requires one" without defining the tier.</dd>
+          <dt>Decision</dt>
+          <dd>Medium and high require one in every mode. Under <code>observe</code> the gate then records <code>unknown</code> with a would-block and continues, so <code>observe</code> stays a mirror of <code>enforce</code>.</dd>
+          <dt>Alternative</dt>
+          <dd>Tying it to the mode (required only where the gate enforces): <code>observe</code> would record <code>not-applicable</code> and hide exactly the issues a switch to <code>enforce</code> would stop.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Check gate — a workspace that keeps changing is an <code>unknown</code> result</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Spec step 3 says to retry twice and then escalate with <code>workspace keeps changing during the check</code>.</dd>
+          <dt>Decision</dt>
+          <dd>After the retries the gate records <code>unknown</code> with that reason. Under <code>enforce</code> this is the escalation the spec asks for; under <code>observe</code> it is a would-block and the run goes on.</dd>
+          <dt>Alternative</dt>
+          <dd>Escalating in every mode, which would make an observing gate block.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Frozen bar — an invalid policy still stops judgment</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>With every decision read from the frozen bar, the judgment loop no longer needs the live policy. <code>test/gate-modes.test.ts</code> and the README say an invalid policy parks a run in judging.</dd>
+          <dt>Decision</dt>
+          <dd>The loop still calls <code>currentConfig()</code> at the top of each round, so an invalid policy or check block stops it, and takes every decision from <code>run.bar</code>. The live issue and config are read for the attempt, the fingerprint and the workflow class, and to record <code>bar-changed</code>.</dd>
+          <dt>Alternative</dt>
+          <dd>Reading the loop through <code>heldConfig()</code>: judgment would finish on the frozen bar under a broken configuration and the existing test would fail.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Frozen bar — a lost <code>bar-frozen</code> record</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says a run with no <code>bar-frozen</code> event "freezes at re-adoption". The event goes through the audit trail, whose writes never reject, so it can be lost for a run claimed after the upgrade too.</dd>
+          <dt>Decision</dt>
+          <dd>Re-adoption freezes a new bar and records it with <code>via: "recovery"</code>. If the claim's digest is in <code>workgraph_bar_digest</code> and does not match, a <code>bar-changed</code> event says the bar could not be read back.</dd>
+          <dt>Alternative</dt>
+          <dd>Making the claim's event write durable (reject and release the claim). That turns a full disk into no dispatch at all.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Tools — which check wins, and what a new parameter replaces</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec gives "issue check, then repository default" and says a waiver and a check together is an error. It does not place the waiver, or say what a second approval does.</dd>
+          <dt>Decision</dt>
+          <dd>Issue check, then issue waiver, then repository default: a waiver is how one issue opts out of the default. A check or waiver already on the issue satisfies a later approval. A new <code>check</code> clears a stored waiver and the other way round, in the same guarded write as the approval. Both parameters are trimmed; whitespace alone is unset.</dd>
+          <dt>Alternative</dt>
+          <dd>Letting the repository default win over a waiver, which would make the waiver unusable in exactly the repositories that set a default.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Tools — split validates every child first, and a child inherits nothing</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec applies the rule "to each approved child in split". Split creates children one at a time, and the spec is silent on inheritance.</dd>
+          <dt>Decision</dt>
+          <dd>All children are validated before any is created, so a refusal on the third leaves none behind. An approved child with no tier is held to the medium rule, since that is what the policy resolves it to. A child takes its own parameters or the repository default.</dd>
+          <dt>Alternative</dt>
+          <dd>Inheriting the parent's check: the parent's command often tests the whole feature, which a child cannot pass alone.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Settings — an invalid <code>workgraph.check</code> block throws</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Settings drop bad values with a log line; <code>policy</code> is the one key that throws. The spec only says to carry the block on the config.</dd>
+          <dt>Decision</dt>
+          <dd>The block is carried through raw and validated in <code>resolveConfig</code>, which throws <code>CheckConfigError</code> naming the key. The coordinator and the tools already turn that into "no dispatch, message logged once". <code>resolveConfigWithoutPolicy</code> leaves <code>check</code> out of its type, as it does <code>policy</code>. <code>setup</code> is validated and stored but nothing runs it until phase 5.</dd>
+          <dt>Alternative</dt>
+          <dd>Dropping a bad block: the repository default would vanish and medium-risk work approved against it would escalate one issue at a time with no hint at the cause.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Stamp — when it is written, and a fourth <code>check</code> value</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Phase 2 writes no stamp when <code>tree-binding</code> is <code>off</code>. The spec lists <code>passed</code>, <code>waived</code> and <code>none</code>.</dd>
+          <dt>Decision</dt>
+          <dd>A stamp is written when either <code>tree-binding</code> or <code>check</code> was evaluated, with the tree fields left out when there is no tree; with both off nothing changes. <code>check</code> also takes <code>failed</code>, for a failing check that closed under <code>observe</code>. The log hash is a separate field, <code>checkLogSha256</code>.</dd>
+          <dt>Alternative</dt>
+          <dd>Stamping a failed-but-observed close as <code>none</code>, which would say no check ran.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Gate report — waived work</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The contract wants waived work in the gate report; the report had only blocked and would-block columns.</dd>
+          <dt>Decision</dt>
+          <dd><code>GateSummary</code> gains <code>waived</code> (issue and reason). A gate's line appends <code>, N not applicable, waived (id: reason)</code> only when N is above zero, so every other line keeps its text.</dd>
+          <dt>Alternative</dt>
+          <dd>A third column on every line, which changes the output every existing consumer and test reads.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Finalization — a failed re-check blocks the close</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Phase 2 documented in three places that the amendment after finalization never blocks. Spec step 8 escalates when the check fails on the finalized tree.</dd>
+          <dt>Decision</dt>
+          <dd>Recording the amendment still never blocks; the re-check can. The escalation is from <code>verifying</code>, its reason says finalization already ran and that its status is left as recorded, and the comments in <code>src/coordinator.ts</code>, <code>src/proof.ts</code> and the README were reworded. This is the cost the decision log names for the rejected alternative, taken here for the narrower case of a failing check.</dd>
+          <dt>Alternative</dt>
+          <dd>Closing anyway and recording the failure, which would close an issue on a tree whose check is known to fail.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>One-shot — where the check runs</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Spec step 9 says a violation "takes the existing one-shot failure branch". That branch leaves from <code>implementing</code>, and the one-shot path has no judging phase.</dd>
+          <dt>Decision</dt>
+          <dd>The check runs before <code>implementing -> verifying</code>. A violation takes the failure branch with the check's reason on the <code>workflow-promoted</code> event, and that branch writes the binding fields the skipped transition would have written. An <code>unknown</code> escalates from <code>implementing</code>. The bar is compared once, here.</dd>
+          <dt>Alternative</dt>
+          <dd>Checking after the transition and adding a <code>verifying -> ready</code> edge to the lifecycle table.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Findings — <code>author</code> cannot come from a reviewer</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec adds an optional <code>author</code> to <code>Finding</code>. The same schema validates reviewer verdicts, and phase 4 exempts code-authored findings from two checks.</dd>
+          <dt>Decision</dt>
+          <dd><code>parseVerdict</code> removes <code>author</code> from every reported finding before validating. <code>capFinding</code> and the failure fingerprint keep the field when set, so a reviewer finding hashes as before.</dd>
+          <dt>Alternative</dt>
+          <dd>A separate schema for reviewer findings, which would fork the type every consumer shares.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Scope — files outside the spec's Modified Files table</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The table lists eight files. The <code>check</code> gate already defaults to <code>enforce</code> at every tier, so evaluating it reaches every suite on shipped defaults and every test that approves through the tools.</dd>
+          <dt>Decision</dt>
+          <dd>Also changed: <code>src/verdict.ts</code>, <code>src/store.ts</code>, <code>src/lifecycle.ts</code>, <code>src/snapshot.ts</code> (exports the environment scrub the runner reuses), <code>src/policy.ts</code> (a stale comment), and eight suites. The four shipped-default suites give their fixtures a real passing check (<code>true</code>); one case that pins <code>off</code> sets both stamp-feeding gates off; tool tests pass <code>check</code>.</dd>
+          <dt>Alternative</dt>
+          <dd>Setting <code>gates.check</code> to <code>off</code> in the shared fixtures, which the decision log rejects.</dd>
+        </dl>
+      </section>
+    </main>
+  </body>
+</html>

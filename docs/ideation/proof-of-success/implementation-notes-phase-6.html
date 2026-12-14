@@ -1,0 +1,166 @@
+<!doctype html>
+<!--
+  Implementation-notes shell — copied VERBATIM by execute-spec on the first logged entry.
+  This file is the single owner of the implementation-notes format. Do not restate its
+  structure or styles elsewhere; change the format here and every future phase inherits it.
+  Copier substitutes: 6 (phase number, twice), proof-of-success, 2026-11-19, Outcome step and scorecard —
+  then deletes the example entry and appends real ones inside <main class="doc-content">.
+-->
+<html lang="en" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Implementation Notes — Phase 6</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f3;
+        --fg: #191b1d;
+        --muted: #50555a;
+        --border: #dededf;
+        --accent: #2b46c7;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #131417;
+          --fg: #e9e9e4;
+          --muted: #a8aaa6;
+          --border: #2d3036;
+          --accent: #93a7ff;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0 auto;
+        max-width: 46rem;
+        padding: 2rem 1.25rem 4rem;
+        background: var(--bg);
+        color: var(--fg);
+        font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .doc-header { border-bottom: 1px solid var(--border); padding-bottom: 1rem; margin-bottom: 2rem; }
+      .doc-header h1 { margin: 0 0 0.25rem; font-size: 1.5rem; }
+      .doc-meta { margin: 0; color: var(--muted); font-size: 0.875rem; }
+      .note-entry { border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; }
+      .note-entry h3 { margin: 0 0 0.75rem; font-size: 1.05rem; color: var(--accent); }
+      .note-entry dl { margin: 0; }
+      .note-entry dt { font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-top: 0.75rem; }
+      .note-entry dt:first-child { margin-top: 0; }
+      .note-entry dd { margin: 0.15rem 0 0; }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.9em;
+        background: color-mix(in srgb, var(--fg) 8%, transparent);
+        padding: 0.1em 0.3em;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="doc-header">
+      <h1>Implementation Notes — Phase 6</h1>
+      <p class="doc-meta">proof-of-success · 2026-11-19 · Outcome step and scorecard</p>
+    </header>
+    <main class="doc-content">
+      <section class="note-entry">
+        <h3>Upstream verification — which lines get a background launch</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says to verify the background API for the versions the bridge accepts, starting from 0.34.8 and 0.41. pi-subagents 0.34.8 is not published (the registry has 0.34.0 and no other 0.34 patch), and no version is installed on this machine.</dd>
+          <dt>Decision</dt>
+          <dd>Read three published versions, never executed: 0.34.0 and 0.89.1 (downloaded with <code>npm pack</code>) and 0.41.0 (the local cache). 0.41.0 and 0.89.1 confirm all three checks: the async receipt carries <code>asyncId</code>, the end is <code>subagent:async-complete</code> with the same id, and an async launch skips the <code>subagentInProgress</code> latch. 0.34.0 fails the third: every non-management call, async included, takes the single-dispatch guard for the length of the launch, so a background launch sent during a foreground run is refused as a duplicate. The bridge therefore offers <code>supportsBackground</code> on an exact list of verified lines, <code>SUBAGENTS_BACKGROUND_VERSION_LINES = ["0.41", "0.89"]</code> in <code>src/protocol.ts</code>. On every other line the core records <code>unknown</code>, as the spec's fallback says. The README names both lines.</dd>
+          <dt>Alternative</dt>
+          <dd>Offering it on every line from 0.41 up. The lines between 0.41 and 0.89 were not read, and the spec says an unconfirmed line gets no background launch.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Bridge — the finalizer role no longer depends on finalization alone</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The bridge offered <code>finalizer</code> only when <code>finalization</code> was configured, rejected a finalizer request without it, and took its timeout from it. The spec does not mention this. With only <code>WORKGRAPH_OUTCOME</code> set, every close would have recorded <code>unknown</code>.</dd>
+          <dt>Decision</dt>
+          <dd>The role is offered once when either key is set. A request is accepted by the key for its kind: <code>outcome</code> for a background request, <code>finalization</code> otherwise (a foreground finalizer request with only the outcome step configured is still rejected as <code>finalization is disabled</code>). The background timeout comes from <code>outcome.timeoutMs</code>.</dd>
+          <dt>Alternative</dt>
+          <dd>A separate role for the step. The decision log rejects it: role lists are repeated in about ten places.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Bridge — background runs live in a map of their own</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says to mark the run as background so <code>launchNext</code> does not treat it as the submitted foreground run. A background run kept in <code>runs</code> would also hold one of the four accepted-run slots for up to two hours, and <code>launchNext</code> takes the first map entry, so it could submit the same run twice.</dd>
+          <dt>Decision</dt>
+          <dd><code>backgroundRuns</code> is a second map. Capacity, the offer's <code>available</code>, the queue and <code>launchNext</code> read only <code>runs</code>, so none of them needed a background exception. The request is emitted upstream at once. <code>backgroundRunCount()</code> was added to the controller for tests.</dd>
+          <dt>Alternative</dt>
+          <dd>One map with a flag checked at the four sites that count or pick runs.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Bridge — acceptance, the task text and the working directory</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says the launch receipt is the acceptance and the task is the caller's instructions verbatim followed by a separate block. It does not say what an upstream error before the receipt is, or where the step runs when the request names no path.</dd>
+          <dt>Decision</dt>
+          <dd><code>started</code> does not accept a background run; the receipt does. Any other answer is a rejection, since the coordinator is still inside its accept window. <code>buildOutcomeTask</code> is a builder of its own: instructions first and unchanged, then a block with the issue, the close stamp, the finalization result and the report sentence, and none of the sentences <code>buildSubagentTask</code> adds. A malformed <code>outcomeReport</code> renders the instructions alone. The step runs in <code>workspace.path</code>, else the source checkout, and never sends a <code>worktree</code> parameter, which the verified lines reject.</dd>
+          <dt>Alternative</dt>
+          <dd>Reusing <code>buildSubagentTask</code> with a prefix. It puts a header line before the instructions and adds a structured-output sentence.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Coordinator — where the launch is called from</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says to call <code>launchOutcome</code> after the close in <code>judgeInner</code>'s tail and in <code>finishOneshot</code>. The close is in <code>acceptAndClose</code>, and <code>finishOneshot</code> runs inside the <code>completing</code> latch.</dd>
+          <dt>Decision</dt>
+          <dd><code>acceptAndClose</code> awaits the launch after <code>dropJudgedRun</code>, so the run's inbox is gone and the step's completion cannot be swallowed by it. <code>finishOneshot</code> now returns whether it closed the issue, and <code>onCompleted</code> starts the launch from its tail, outside the latch, like its other continuations. An awaited launch inside the latch would drop the completion of whatever the next tick claimed.</dd>
+          <dt>Alternative</dt>
+          <dd>Launching inside <code>finishOneshot</code>, as the spec words it.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Coordinator — the launch is tracked before the request is emitted</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec writes <code>pending</code> and adds the execution to <code>state.outcomes</code> on acceptance. A fake executor (and any executor that answers synchronously) can complete inside the request emit, before the acceptance resolves.</dd>
+          <dt>Decision</dt>
+          <dd>The launch is added to <code>state.outcomes</code>, keyed by the closed run's workflow run id, before the emit. A completion that arrives before the execution id is known is kept and settled right after acceptance. <code>pending</code> is written only when no outcome was recorded since the launch began, so a report is never turned back into a wait. A completion is matched by execution id, so a late completion of the closed run's own work is not taken for the step's.</dd>
+          <dt>Alternative</dt>
+          <dd>Tracking on acceptance. The early completion would reach the unknown-run branch and be lost, and <code>pending</code> could be written over a report.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Outcome record — tied to one close, and what gate-closed means</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec uses the stamp alone to decide what is graded, and does not say what happens to an outcome when an issue is released and closed again.</dd>
+          <dt>Decision</dt>
+          <dd>An issue is graded when it is closed, its close reason does not start with <code>override: </code>, and it carries the stamp of its latest run. A record stores the stamp's <code>workflowRunId</code>, <code>latestOutcome</code> returns only a record for the latest stamp's run, and an override release clears the four outcome keys. With <code>tree-binding</code> and <code>check</code> both off there is no stamp, so nothing is launched and the tool refuses; the README says so.</dd>
+          <dt>Alternative</dt>
+          <dd>Keeping the first close's outcome on a second close. The second close would read as already graded, and an old deadline would be swept to <code>unknown</code> at once.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Outcome record — smaller readings the spec left open</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Several details are unspecified: whether a caller may write <code>unknown</code>, the tool's parameters for the scorecard, where <code>failed</code> and a missing <code>check</code> go in <code>byCheck</code>, and whether anything is canceled at the deadline.</dd>
+          <dt>Decision</dt>
+          <dd>The tool takes <code>clean</code>, <code>needed_fixes</code> or <code>abandoned</code>; only the core writes <code>unknown</code>, and it never writes it over an existing record for the close. <code>workgraph_scorecard</code> takes one optional <code>windowDays</code> (default 7). <code>byCheck</code> has a fourth key, <code>failed</code>, and a stamp with no <code>check</code> counts under <code>none</code>. The summary is capped at 400 characters. At the deadline one <code>run:cancel</code> is published for the step's execution as a courtesy, and <code>unknown</code> is recorded whatever the answer. Selection ignores <code>available</code> and <code>maxConcurrency</code> for the step, because a background run takes no foreground capacity.</dd>
+          <dt>Alternative</dt>
+          <dd>Letting a caller record <code>unknown</code>, and folding <code>failed</code> into <code>none</code>, which would say no check ran.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Store and sweep — one query, run before every tick</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec asks for a query for closed issues by a metadata key and value, and for a deadline check on each tick and at reconcile. <code>tickInner</code> throws on an invalid policy and returns early on a run in flight or a busy session.</dd>
+          <dt>Decision</dt>
+          <dd><code>listClosedByMetadata(cwd, key, value)</code> serves both readers: the sweep passes <code>workgraph_outcome_status</code> and <code>pending</code>, the scorecard passes <code>workgraph_phase</code> and <code>accepted</code>. The sweep runs in <code>tick</code> before <code>tickInner</code> and at the top of <code>reconcile</code>, reads no config, and never throws. It adds one store read per tick. <code>ReconcileReport</code> has no new field, because a test compares the whole object.</dd>
+          <dt>Alternative</dt>
+          <dd>Running the sweep inside <code>tickInner</code>, where a broken policy or an active run would leave a silent step waiting.</dd>
+        </dl>
+      </section>
+    </main>
+  </body>
+</html>

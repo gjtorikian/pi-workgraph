@@ -1,0 +1,221 @@
+<!doctype html>
+<!--
+  Implementation-notes shell — copied VERBATIM by execute-spec on the first logged entry.
+  This file is the single owner of the implementation-notes format. Do not restate its
+  structure or styles elsewhere; change the format here and every future phase inherits it.
+  Copier substitutes: 4 (phase number, twice), proof-of-success, 2026-11-19, Reviewer verdict hardening —
+  then deletes the example entry and appends real ones inside <main class="doc-content">.
+-->
+<html lang="en" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Implementation Notes — Phase 4</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f3;
+        --fg: #191b1d;
+        --muted: #50555a;
+        --border: #dededf;
+        --accent: #2b46c7;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #131417;
+          --fg: #e9e9e4;
+          --muted: #a8aaa6;
+          --border: #2d3036;
+          --accent: #93a7ff;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0 auto;
+        max-width: 46rem;
+        padding: 2rem 1.25rem 4rem;
+        background: var(--bg);
+        color: var(--fg);
+        font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .doc-header { border-bottom: 1px solid var(--border); padding-bottom: 1rem; margin-bottom: 2rem; }
+      .doc-header h1 { margin: 0 0 0.25rem; font-size: 1.5rem; }
+      .doc-meta { margin: 0; color: var(--muted); font-size: 0.875rem; }
+      .note-entry { border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; }
+      .note-entry h3 { margin: 0 0 0.75rem; font-size: 1.05rem; color: var(--accent); }
+      .note-entry dl { margin: 0; }
+      .note-entry dt { font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-top: 0.75rem; }
+      .note-entry dt:first-child { margin-top: 0; }
+      .note-entry dd { margin: 0.15rem 0 0; }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.9em;
+        background: color-mix(in srgb, var(--fg) 8%, transparent);
+        padding: 0.1em 0.3em;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="doc-header">
+      <h1>Implementation Notes — Phase 4</h1>
+      <p class="doc-meta">proof-of-success · 2026-11-19 · Reviewer verdict hardening</p>
+    </header>
+    <main class="doc-content">
+      <section class="note-entry">
+        <h3>Criteria gate — unmet-criterion findings join after the blocker checks</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Spec step 5 says the findings synthesized from <code>unmet</code> criteria are "appended before the citation step", as <code>author: "reviewer"</code>. They have no citation, so on any bound tree <code>checkCitations</code> would downgrade them, and the spec's own fourth experiment (C2 <code>unmet</code> goes to <code>revising</code>) could not pass on <code>makeScratchRepo()</code>. The Failure Modes table says unmet criteria "need no citation".</dd>
+          <dt>Decision</dt>
+          <dd>The citation check and the recheck run over the reviewer's reported findings only. The synthesized findings are appended afterwards, still <code>author: "reviewer"</code> as the gate table says, and the summary, the fingerprint and the revision's prior findings read that combined verdict.</dd>
+          <dt>Alternative</dt>
+          <dd>Following step 5 literally and exempting <code>author: "reviewer"</code> findings inside <code>checkCitations</code>. That would exempt a field a later change could let a reviewer set, and the recheck would still ask about a finding with nothing to weigh.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Criteria gate — either gate enters the revise path; a blocker outranks an unanswered criterion</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The blocking branch was entered on the <code>review</code> gate's decision alone. With <code>criteria-evidence</code> at <code>enforce</code> and <code>review</code> at <code>observe</code>, an unmet criterion would be recorded as blocked and the issue would then close. A verdict with a reviewer blocker and an unanswered criterion also matches two rows of the spec's table.</dd>
+          <dt>Decision</dt>
+          <dd>The revise path is entered when the review gate blocks or when the criteria gate blocks on <code>unmet</code>. A review retry for unanswered criteria happens only when no revision is due; the review of the revised work answers the criteria. The <code>review</code> gate's own result counts the reviewer's blockers only, so the gate report names the gate that produced each block.</dd>
+          <dt>Alternative</dt>
+          <dd>Counting synthesized findings in the <code>review</code> gate's result. One unmet criterion would then show as blocked under two gates.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Criteria gate — <code>not-applicable</code> is recorded, and <code>off</code> restores the old review</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec's key scenario names <code>criteria-evidence: not-applicable</code> but does not say whether it is recorded. Step 3 adds <code>criteria</code> to every review request, and <code>verdictSummary</code> "gains <code>criteria=&lt;met&gt;/&lt;total&gt;</code>", with no word on a gate that is <code>off</code>. Seven places pin the current summary string.</dd>
+          <dt>Decision</dt>
+          <dd>An issue with no criteria records <code>not-applicable</code> (reason <code>no acceptance criteria</code>) and the stamp lists it, as the check gate does for a waiver. With the gate <code>off</code> the request carries no <code>criteria</code>, the reviewer prompt is unchanged, and the summary has no count: <code>off</code> is the spec's no-code rollback, so it restores the old review exactly. The count appears only for an issue that has criteria under an evaluated gate, which keeps every pinned summary byte-stable. With <code>review</code> at <code>off</code> there is no verdict, so the gate is not evaluated.</dd>
+          <dt>Alternative</dt>
+          <dd>Sending the numbered list under every mode. A reviewer would be asked for answers that nothing reads, and suites on <code>preProofConfig</code> would see their reviewer prompt change.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Verdict record — the criterion answers are persisted</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd><code>recordVerdict</code> wrote <code>details</code>, <code>summary</code> and <code>findings</code> only. The answers and their evidence, which a close now rests on, would have been on no record. The spec does not mention it.</dd>
+          <dt>Decision</dt>
+          <dd>The verdict comment gains <code>criteria</code>: the reviewer's answers, capped at <code>MAX_CRITERIA</code> with evidence truncated at 400 characters and a <code>foldedCriteria</code> count. <code>recordVerdict</code> takes the numbered criteria as an optional sixth argument for the summary's count, so its four-argument callers are unchanged.</dd>
+          <dt>Alternative</dt>
+          <dd>A separate comment for the answers. The verdict record is already the durable one; a second write would need its own durability rule.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Verdict summary — the label still follows the blocker count</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>A verdict with no blocker and an unanswered criterion reads <code>pass blocking=0 advisory=0 criteria=1/2</code> while the review is not a pass.</dd>
+          <dt>Decision</dt>
+          <dd>Left as the spec states it: the label comes from the blocking findings and the count shows the gap. The escalation reason names the unanswered ids, and the README says how to read the summary.</dd>
+          <dt>Alternative</dt>
+          <dd>A third label (<code>incomplete</code>). It is not in the spec, and under <code>observe</code> the same verdict does close, so the label would have to depend on the gate mode.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Recheck — runs with no tree, is bounded, and never drops the run</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec skips only the citation check when no tree is bound, names no bound for an accepted recheck that never completes, and points at the review sequence as the pattern, which drops the whole run on an accept timeout the executor cannot be canceled out of. Its own experiment wants a timed-out recheck to leave the blocker standing and the revision to start.</dd>
+          <dt>Decision</dt>
+          <dd>The recheck is sent whenever a reviewer blocker is left, tree or not. It follows <code>obtainCritique</code>, not the review: rejection, accept timeout (<code>publishCancel</code>, then move on), no completion inside ten minutes (<code>RECHECK_WAIT_MS</code>, with a <code>recheckWaitMs</code> test seam), a question, a failed completion and an invalid answer are all a failed recheck, recorded as <code>recheck-failed</code>. Only a closed inbox or a lost lease stops the run. The run is rebound with <code>reviewInFlight</code> for the wait so teardown and in-flight counts see the execution.</dd>
+          <dt>Alternative</dt>
+          <dd>An unbounded wait, as the review has. A reviewer that accepts and stalls would hold the issue in <code>judging</code> forever over a second opinion.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Recheck — the answer must be as independent as the review</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec names only the fencing check for the recheck completion. A downgrade favors the author, and nothing stopped the executor from answering with the author's model.</dd>
+          <dt>Decision</dt>
+          <dd><code>checkIndependence</code> runs on the recheck completion with the frozen policy. A failure is a failed recheck: the blockers stand.</dd>
+          <dt>Alternative</dt>
+          <dd>Trusting the executor id. Independence is judged on reported provenance everywhere else, and one executor can route to several models.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Recheck record — written for citation downgrades too, durable only when a blocker was taken away</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says the recheck outcome is "a second <code>workgraph-verdict recheck {json}</code> comment" and does not say whether the write may fail. A downgrade lets work close, and contract goal 8 gives the verdict record no mode. A citation downgrade with no recheck would also leave a first comment showing a blocker beside a <code>review</code> record saying <code>pass</code>, with nothing explaining why.</dd>
+          <dt>Decision</dt>
+          <dd>The comment is written whenever a recheck was requested or the citation check downgraded anything. If the processed verdict has fewer blockers than the reported one and the write fails, the run escalates (<code>recheck record could not be written</code>). With nothing taken away the failure is logged and judgment goes on: the verdict record already says what stands.</dd>
+          <dt>Alternative</dt>
+          <dd>Making every recheck record block. A kept blocker would then escalate over a note, instead of going to revision.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Citation check — a directory is not a file, and cited paths are normalized</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd><code>fileAt</code> ran <code>git show &lt;tree&gt;:&lt;path&gt;</code>, which prints a listing for a directory, so a blocker citing <code>src</code> line 1 would have resolved. It also returned nothing for <code>./a.ts</code> or an absolute path inside the workspace, both of which a reviewer may write. <code>src/snapshot.ts</code> is not in the spec's file table.</dd>
+          <dt>Decision</dt>
+          <dd><code>fileAt</code> now reads with <code>git cat-file blob</code>, which fails for anything that is not a file; its existing callers are tests reading blobs. A new <code>pathInTree(workspace, cited)</code> drops <code>./</code>, makes an absolute path under the workspace relative (trying <code>/var</code> and <code>/private/var</code> spellings), and rejects anything outside. <code>checkCitations</code> stays git-free and takes the reader as an argument.</dd>
+          <dt>Alternative</dt>
+          <dd>A second git call per citation (<code>cat-file -t</code>). One call that cannot return a directory is simpler.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Evidence citations — what counts as <code>path:line</code></h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says "the first <code>path:line</code> pattern in <code>evidence</code>" and gives no grammar.</dd>
+          <dt>Decision</dt>
+          <dd>A token of non-space characters, a colon and digits. Skipped, and the scan continues: a token directly after a colon (the port in <code>http://host:8080</code>, the column in <code>file.ts:12:5</code>), an all-digit path (<code>12:30</code>), and line 0. An explicit <code>citation</code> always wins and is never second-guessed from the evidence.</dd>
+          <dt>Alternative</dt>
+          <dd>Requiring a file extension or a slash. <code>Makefile:12</code> would stop resolving.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Fixtures — repaired, not switched off</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Nine existing cases flipped from a revision to a close (seven in <code>test/gate-modes.test.ts</code>, two in <code>test/proof-binding.test.ts</code>): no reviewer blocker in the repository cited anything, and on a bound tree an uncited blocker is now advisory. Two <code>test/check-waiver.test.ts</code> cases put criteria on the bar and closed on <code>{ findings: [] }</code>. The decision log rejects suites that set gates explicitly to stay green.</dd>
+          <dt>Decision</dt>
+          <dd>The implementer fixtures write a file, the blockers cite line 1 of it, and the reviewer scripts answer the recheck with <code>keep</code>. The two criteria cases use a verdict that answers C1 with evidence. Exact stamp and record assertions gained their <code>criteria-evidence</code> entry. In <code>test/judgment.test.ts</code> and <code>test/recovery.test.ts</code> (no tree) the reviewer scripts gained explicit recheck entries, so the extra reviewer request is deliberate, not an accident of an exhausted array repeating.</dd>
+          <dt>Alternative</dt>
+          <dd>Setting <code>criteria-evidence</code> to <code>off</code> in those suites or moving them to <code>preProofConfig</code>. That is the rejected alternative.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Fake executor — <code>recheck</code> only; a recheck takes the next reviewer entry</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec asks for "a <code>recheck</code> payload and a per-request verdict sequence". Arrays consumed in request order already exist.</dd>
+          <dt>Decision</dt>
+          <dd><code>recheck</code> was added to <code>RoleScript</code>, <code>CompleteOverrides</code> and the completion. A recheck is a reviewer request, so it consumes the next entry of a reviewer array; a single non-array script may carry both <code>verdict</code> and <code>recheck</code>.</dd>
+          <dt>Alternative</dt>
+          <dd>A separate cursor for recheck requests. Existing sequences would keep working unedited, but a test could no longer script "the second reviewer request" in one list.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Review retry — reuses the request's <code>feedback</code> field</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says the follow-up review request "carries <code>feedback</code> naming the unanswered ids". <code>RunRequest.feedback</code> existed for the planner only, and the bridge rendered it with plan wording.</dd>
+          <dt>Decision</dt>
+          <dd>The same field carries it; its doc comment now names both uses, and the bridge renders it for a reviewer under its own heading. The feedback is kept until a verdict is recorded, so a round lost to an unparseable verdict still sends it.</dd>
+          <dt>Alternative</dt>
+          <dd>A new tolerated field. One field with a per-role meaning is what the protocol already does for <code>plan</code>.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Files outside the spec's table</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec's Modified Files table lists seven files.</dd>
+          <dt>Decision</dt>
+          <dd>Also changed: <code>src/tools.ts</code> (the spec's own step prints the context in <code>workgraph_status</code>, as <code>Review context: fresh</code> under the last verdict, read from the newest verdict record), <code>src/snapshot.ts</code> (above), <code>src/policy.ts</code> (module comment: four gates are evaluated), and six existing suites (fixtures, above). <code>provenance.context</code> lives in <code>src/protocol.ts</code> only; <code>src/types.ts</code> has no provenance type. <code>CHANGELOG.md</code> is untouched: by this project's convention the breaking change belongs in the commit, as a <code>feat(verdict)!:</code> subject with a <code>BREAKING CHANGE:</code> footer naming the <code>criteria</code> field and <code>gates.criteria-evidence: "observe"</code>.</dd>
+          <dt>Alternative</dt>
+          <dd>Editing <code>CHANGELOG.md</code> by hand. It is written by release commits.</dd>
+        </dl>
+      </section>
+    </main>
+  </body>
+</html>

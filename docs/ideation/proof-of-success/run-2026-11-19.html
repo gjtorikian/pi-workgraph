@@ -1,0 +1,1409 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Proof of Success — Run Report 2026-11-19</title>
+    <script>
+      // Apply a saved forced theme before first paint to avoid a flash
+      try {
+        const saved = localStorage.getItem('ideation-run-report-theme');
+        if (saved === 'light' || saved === 'dark')
+          document.documentElement.dataset.theme = saved;
+      } catch {}
+    </script>
+    <style>
+/* ═══════════════════════════════════════════════════════════════════
+   Run report — the post-flight document.
+
+   THESIS   A run report is read after the machine has stopped, by
+            someone who was not watching. Its job is to make the run
+            impossible to misread: what landed, what nobody reviewed,
+            and every finding that would otherwise have died in a
+            transcript. So warnings lead, and nothing is decorative.
+   WORLD    The ideation field guide — DESIGN.md is the token
+            authority, scripts/contract-gen.css is the canonical
+            declaration. Paper ground, ink, ONE cobalt accent, serif
+            display, letterpress offset, hairline rules, 3px radii.
+            Graphite dark deck, never navy.
+   REGISTER Serif carries headings and prose. Mono is evidence only:
+            commit hashes, the VERIFY line, counts. A heading in mono
+            would be a lapse.
+   MOTION   None authored. This document reports on something already
+            finished; animating it would imply it is still moving.
+            State changes only, under 160ms.
+
+   Inlined into every generated report by run-report-gen.ts at
+   generation time. Self-contained: no fonts, no CDNs, no images —
+   reports are opened over file:// with no network.
+   ═══════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* Auto: follow the system. The masthead toggle forces a deck by
+     setting data-theme, which pins color-scheme and resolves every
+     light-dark() below. */
+  color-scheme: light dark;
+
+  /* ── Palette ─────────────────────────────────────────────────
+     light-dark(paper deck, graphite deck). Values are DESIGN.md's
+     table, so a run report looks like the contract it reports on. */
+  --bg: light-dark(#f7f7f3, #131417);
+  --surface-1: light-dark(#fcfcfa, #1a1c20);
+  --surface-2: light-dark(#ffffff, #202329);
+  --wash: light-dark(#ebebe4, #0c0d0f);
+  --line: light-dark(#dededf, #2d3036);
+  --line-strong: light-dark(#a6a6a0, #4c505a);
+  --ink: light-dark(#191b1d, #e9e9e4);
+  --muted: light-dark(#50555a, #a8aaa6);
+  --faint: light-dark(#75797d, #82858a);
+
+  --accent: light-dark(#2b46c7, #93a7ff);
+  --accent-tint: light-dark(#e6eafb, #1e2542);
+  --go: light-dark(#187a48, #63bf8d);
+  --go-tint: light-dark(#e0f0e7, #15291e);
+  --caution: light-dark(#94660a, #d2ad55);
+  --caution-tint: light-dark(#f5ecd2, #2b2513);
+  --danger: light-dark(#bb3a2c, #e0796e);
+  --danger-tint: light-dark(#f8e2de, #331714);
+
+  /* Letterpress: an offset, no blur. The world's depth device. */
+  --press: 3px 3px 0 0 var(--line);
+
+  /* ── Type ────────────────────────────────────────────────────
+     Serif = voice. Sans = interface furniture. Mono = evidence. */
+  --font-serif:
+    'Iowan Old Style', 'Palatino Nova', Palatino, 'Book Antiqua', Georgia,
+    'Times New Roman', serif;
+  --font-mono:
+    'Berkeley Mono', 'SF Mono', 'Fira Code', 'Cascadia Code', Menlo, Consolas,
+    monospace;
+  --font-sans:
+    system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial,
+    sans-serif;
+
+  --t-kicker: 0.6875rem;
+  --t-meta: 0.75rem;
+  --t-data: 0.8125rem;
+  --t-small: 0.875rem;
+  --t-body: 1rem;
+  --t-lead: 1.125rem;
+  --t-h3: 1.25rem;
+  --t-h2: 1.75rem;
+  --t-display: clamp(2.25rem, 5.5vw, 3.5rem);
+  --t-figure: clamp(1.75rem, 4vw, 2.5rem);
+
+  /* ── Space (4pt) ─────────────────────────────────────────── */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+  --s8: 72px;
+
+  --radius: 3px;
+  --radius-lg: 4px;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --measure: 68ch;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* ── Reset ─────────────────────────────────────────────────── */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+body {
+  font-family: var(--font-serif);
+  font-size: var(--t-body);
+  line-height: 1.6;
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  font-kerning: normal;
+}
+:where(button, summary):focus-visible,
+:where(a, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
+.wrap {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding-inline: var(--s6);
+}
+/* ── Voices ────────────────────────────────────────────────── */
+
+/* Reserved for labels on measurements and for the stamps. Not an
+   eyebrow over every section — sections get real serif heads. */
+.kicker {
+  font-family: var(--font-mono);
+  font-size: var(--t-kicker);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.meta {
+  font-family: var(--font-mono);
+  font-size: var(--t-meta);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* Letterpress stamp — the run's verdict, worn like a rubber stamp. */
+.stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-family: var(--font-mono);
+  font-size: var(--t-meta);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: var(--s1) var(--s3);
+  border: 1.5px solid currentColor;
+  border-radius: var(--radius);
+  white-space: nowrap;
+}
+.stamp::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 auto;
+}
+.is-go {
+  color: var(--go);
+}
+.is-caution {
+  color: var(--caution);
+}
+.is-danger {
+  color: var(--danger);
+}
+
+/* Inline chips — small facts that ride next to text. Flat, hairline.
+   Every tinted chip also carries its word, never colour alone. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: var(--t-kicker);
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.chip-go {
+  color: var(--go);
+  border-color: currentColor;
+  background: var(--go-tint);
+}
+.chip-caution {
+  color: var(--caution);
+  border-color: currentColor;
+  background: var(--caution-tint);
+}
+.chip-danger {
+  color: var(--danger);
+  border-color: currentColor;
+  background: var(--danger-tint);
+}
+
+/* ── Masthead ──────────────────────────────────────────────── */
+
+.masthead {
+  padding-block: var(--s7);
+  border-top: 0;
+}
+.masthead-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s5);
+  flex-wrap: wrap;
+}
+.masthead-slug {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: var(--s3);
+}
+/* The mark: a rotated square, the same glyph as the plugin's favicon. */
+.masthead-mark {
+  width: 10px;
+  height: 10px;
+  background: var(--accent);
+  transform: rotate(45deg);
+  flex: 0 0 auto;
+}
+.masthead h1 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--t-display);
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+  max-width: 18ch;
+}
+.masthead-aside {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--s2);
+  text-align: right;
+  flex: 0 0 auto;
+}
+.masthead-dates {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-end;
+}
+.theme-toggle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-top: var(--s1);
+  padding: 0;
+  color: var(--faint);
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.theme-toggle::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+.theme-toggle,
+.copy,
+.links a {
+  /* The only motion in the document: a state change, under 160ms. */
+  transition:
+    color 0.14s var(--ease),
+    background-color 0.14s var(--ease),
+    border-color 0.14s var(--ease);
+}
+.theme-toggle:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.theme-toggle svg {
+  width: 15px;
+  height: 15px;
+  display: none;
+}
+.theme-toggle[data-mode='auto'] .i-auto,
+.theme-toggle[data-mode='light'] .i-light,
+.theme-toggle[data-mode='dark'] .i-dark {
+  display: block;
+}
+
+/* The lede — one sentence stating how the run ended. */
+.masthead-lede {
+  margin: var(--s5) 0 0;
+  font-size: var(--t-lead);
+  line-height: 1.55;
+  color: var(--muted);
+  max-width: 62ch;
+  text-wrap: pretty;
+}
+.masthead-lede strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ── Flight strip ──────────────────────────────────────────
+   The measured outcome of the run. One bordered strip of cells,
+   not a row of floating cards. */
+
+/* The cell separators are the grid's own 1px gaps with the rule
+   colour showing through — not per-cell borders. The strip wraps at
+   narrow widths, and a wrapped row's borders cannot be addressed by
+   :first-child, so the gap does the job at every column count. */
+.flightstrip {
+  margin-top: var(--s6);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(184px, 1fr));
+  gap: 1px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--line);
+  box-shadow: var(--press);
+  overflow: hidden;
+}
+.fs-cell {
+  padding: var(--s4) var(--s4) var(--s3);
+  background: var(--surface-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  min-width: 0;
+}
+.fs-figure {
+  font-family: var(--font-mono);
+  font-size: var(--t-figure);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.fs-figure .fs-of {
+  font-size: 0.5em;
+  color: var(--faint);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.fs-note {
+  font-family: var(--font-sans);
+  font-size: var(--t-meta);
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+/* Outcome meter — one segment per phase, in run order, drawn to
+   scale. Colour is never the only signal: the note spells the
+   counts out in words next to it. */
+.meter {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  margin-top: var(--s1);
+}
+.meter span {
+  flex: 1;
+  border-radius: 1px;
+  background: var(--line-strong);
+}
+.meter .m-pass {
+  background: var(--go);
+}
+.meter .m-warn {
+  background: var(--caution);
+}
+.meter .m-fail {
+  background: var(--danger);
+}
+
+/* ── Section furniture ─────────────────────────────────────── */
+
+.band {
+  padding-block: var(--s8);
+  border-top: 1px solid var(--line);
+}
+.band-wash {
+  background: var(--surface-1);
+}
+.sec-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s5);
+  margin-bottom: var(--s6);
+  flex-wrap: wrap;
+}
+.sec-head h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--t-h2);
+  font-weight: 600;
+  letter-spacing: -0.018em;
+  line-height: 1.15;
+}
+.sec-sub {
+  margin: var(--s2) 0 0;
+  font-size: var(--t-small);
+  line-height: 1.55;
+  color: var(--muted);
+  max-width: var(--measure);
+  text-wrap: pretty;
+}
+.sec-count {
+  font-family: var(--font-mono);
+  font-size: var(--t-meta);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
+  white-space: nowrap;
+}
+.placeholder {
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* ── Warnings ──────────────────────────────────────────────
+   The band that leads the document, because the failure this whole
+   artifact exists to prevent is a run that reads clean when it was
+   not. Tinted ground plus a glyph plus the phase name — three
+   signals, so none of them is load-bearing alone. */
+
+.warnband {
+  border-top: 3px solid var(--caution);
+  background: var(--caution-tint);
+}
+.warnband.is-severe {
+  border-top-color: var(--danger);
+  background: var(--danger-tint);
+}
+.warnstrip {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  box-shadow: var(--press);
+  overflow: hidden;
+}
+.warn-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  background: var(--wash);
+  border-block-end: 1px solid var(--line);
+}
+/* A second group opening under the rows of the first needs its own rule;
+   the first one sits against the strip's border and must not double it. */
+.warn-row + .warn-group-head {
+  border-block-start: 1px solid var(--line);
+}
+.warn-group-head h3 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--t-h3);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.warn-group-head p {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--t-meta);
+  color: var(--muted);
+}
+.warn-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s3);
+  padding: var(--s4);
+  border-block-start: 1px solid var(--line);
+}
+/* A group head already draws the rule under itself. */
+.warn-group-head + .warn-row {
+  border-block-start: 0;
+}
+.warn-glyph {
+  font-family: var(--font-mono);
+  font-size: var(--t-small);
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--caution);
+}
+.warn-row.is-severe .warn-glyph {
+  color: var(--danger);
+}
+.warn-phase {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  font-family: var(--font-serif);
+  font-size: var(--t-body);
+  font-weight: 600;
+}
+.warn-text {
+  margin: var(--s2) 0 0;
+  font-family: var(--font-sans);
+  font-size: var(--t-data);
+  line-height: 1.6;
+  color: var(--ink);
+  max-width: var(--measure);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+/* ── Phases ────────────────────────────────────────────────
+   One bordered strip of cells per phase, then its prose beneath.
+   Cards would float; a run is a sequence. */
+
+.phase {
+  margin-top: var(--s6);
+}
+.phase:first-of-type {
+  margin-top: 0;
+}
+.phase-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 2.4fr) repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--line);
+  overflow: hidden;
+}
+.ph-cell {
+  padding: var(--s3) var(--s4);
+  background: var(--surface-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  min-width: 0;
+}
+.ph-title h3 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--t-h3);
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.25;
+  text-wrap: pretty;
+}
+.ph-index {
+  font-family: var(--font-mono);
+  font-size: var(--t-kicker);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--faint);
+}
+.ph-val {
+  font-family: var(--font-mono);
+  font-size: var(--t-data);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.phase-body {
+  border: 1px solid var(--line-strong);
+  border-top: 0;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: var(--surface-2);
+  box-shadow: var(--press);
+  padding: var(--s4);
+}
+.phase-summary {
+  margin: 0;
+  font-size: var(--t-small);
+  line-height: 1.6;
+  color: var(--ink);
+  max-width: var(--measure);
+  text-wrap: pretty;
+}
+/* Findings are the reason this document exists — they are the data
+   that evaporated in the transcript before it. Every one renders. */
+.findings {
+  margin-top: var(--s4);
+  padding-top: var(--s3);
+  border-top: 1px dashed var(--line);
+}
+.findings-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+}
+.findings ul {
+  margin: var(--s2) 0 0;
+  padding-inline-start: 0;
+  list-style: none;
+}
+.findings li {
+  position: relative;
+  padding-inline-start: var(--s5);
+  margin-top: var(--s2);
+  font-family: var(--font-sans);
+  font-size: var(--t-data);
+  line-height: 1.6;
+  color: var(--ink);
+  max-width: var(--measure);
+  overflow-wrap: anywhere;
+}
+.findings li::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: var(--s3);
+  inset-block-start: 0.62em;
+  width: 5px;
+  height: 5px;
+  background: var(--accent);
+}
+.phase-warn {
+  margin-top: var(--s4);
+  padding: var(--s3);
+  border: 1px solid var(--caution);
+  border-radius: var(--radius);
+  background: var(--caution-tint);
+  font-family: var(--font-sans);
+  font-size: var(--t-data);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.phase-warn + .phase-warn {
+  margin-top: var(--s2);
+}
+
+/* ── Verification ──────────────────────────────────────────── */
+
+.verify {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--s4);
+  align-items: start;
+  padding: var(--s5);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  box-shadow: var(--press);
+}
+.verify-line {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--t-data);
+  line-height: 1.6;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.verify-note {
+  margin: var(--s3) 0 0;
+  font-family: var(--font-sans);
+  font-size: var(--t-meta);
+  line-height: 1.6;
+  color: var(--muted);
+  max-width: 62ch;
+  text-wrap: pretty;
+}
+
+/* ── Commands ──────────────────────────────────────────────── */
+
+.cmd {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3);
+  background: var(--wash);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: var(--t-data);
+  line-height: 1.5;
+  min-width: 0;
+}
+.cmd-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+.copy {
+  position: relative;
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: var(--t-kicker);
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: 3px var(--s2);
+  cursor: pointer;
+  min-width: 5.4em;
+  text-align: center;
+}
+.copy::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+}
+.copy:hover {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+}
+.copy[data-state='done'] {
+  color: var(--go);
+  border-color: var(--go);
+  background: var(--go-tint);
+}
+
+/* ── Close ─────────────────────────────────────────────────── */
+
+.close {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--s5);
+  align-items: center;
+  padding: var(--s6) var(--s5);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  box-shadow: var(--press);
+}
+.close h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--t-h2);
+  font-weight: 600;
+  letter-spacing: -0.018em;
+}
+.close p {
+  margin: var(--s3) 0 0;
+  font-family: var(--font-sans);
+  font-size: var(--t-data);
+  line-height: 1.6;
+  color: var(--muted);
+  max-width: 62ch;
+  text-wrap: pretty;
+}
+.close-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--s2);
+  text-align: right;
+}
+.links {
+  margin: var(--s5) 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.links a {
+  font-family: var(--font-mono);
+  font-size: var(--t-data);
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in oklab, var(--accent) 40%, transparent);
+  overflow-wrap: anywhere;
+}
+.links a:hover {
+  border-bottom-color: var(--accent);
+}
+.links .meta {
+  margin-inline-start: var(--s2);
+}
+.review-cmd {
+  margin-top: var(--s5);
+  max-width: 62ch;
+}
+.colophon {
+  padding-block: var(--s6) var(--s8);
+  font-family: var(--font-sans);
+  font-size: var(--t-meta);
+  color: var(--faint);
+  line-height: 1.6;
+}
+.colophon code {
+  font-family: var(--font-mono);
+}
+
+/* ── Responsive ────────────────────────────────────────────
+   No horizontal page scroll at any width: the phase strip becomes a
+   stack, and every measured cell keeps its label. */
+
+@media (max-width: 900px) {
+  .phase-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ph-title {
+    grid-column: 1 / -1;
+  }
+  .verify,
+  .close {
+    grid-template-columns: 1fr;
+  }
+  .close-meta {
+    align-items: flex-start;
+    text-align: start;
+  }
+}
+
+@media (max-width: 640px) {
+  .wrap {
+    padding-inline: var(--s4);
+  }
+  .band {
+    padding-block: var(--s7);
+  }
+  .phase-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ── Print — the run report as a paper document ────────────
+   Forced light tokens whatever the deck, controls gone, and a phase
+   never split across a page break: a report read on paper is read
+   by someone auditing what landed. */
+
+@media print {
+  :root,
+  :root[data-theme] {
+    color-scheme: light;
+    --bg: #ffffff;
+    --surface-1: #ffffff;
+    --surface-2: #ffffff;
+    --wash: #f2f2ee;
+    --line: #c9c9c4;
+    --line-strong: #8a8a84;
+    --ink: #000000;
+    --muted: #303336;
+    --faint: #4a4d51;
+    --accent: #1c2f96;
+    --accent-tint: #eceffc;
+    --go: #105934;
+    --go-tint: #eaf2ed;
+    --caution: #6b4a07;
+    --caution-tint: #f6efdb;
+    --danger: #8e2b20;
+    --danger-tint: #f9e6e3;
+    --press: none;
+  }
+  body {
+    font-size: 10.5pt;
+  }
+  .wrap {
+    max-width: none;
+    padding-inline: 0;
+  }
+  .copy,
+  .theme-toggle {
+    display: none !important;
+  }
+  .band {
+    padding-block: 18pt;
+    break-inside: auto;
+  }
+  .flightstrip {
+    overflow: visible;
+  }
+  .warnband {
+    /* The tint is the signal on screen; on paper the rule and the
+       glyphs carry it, because tinted grounds print as grey mush. */
+    background: transparent;
+  }
+  .flightstrip,
+  .fs-cell,
+  .warnstrip,
+  .warn-row,
+  .phase,
+  .phase-strip,
+  .findings li,
+  .phase-warn,
+  .verify,
+  .close {
+    break-inside: avoid;
+  }
+  .links a {
+    color: var(--ink);
+  }
+}
+
+    </style>
+  </head>
+  <body data-run-outcome="clean">
+
+    <header class="band masthead" id="top">
+      <div class="wrap">
+        <div class="masthead-top">
+          <div>
+            <div class="masthead-slug">
+              <span class="masthead-mark" aria-hidden="true"></span>
+              <span class="kicker">run report · proof-of-success</span>
+            </div>
+            <h1>Proof of Success</h1>
+          </div>
+          <div class="masthead-aside">
+            <span class="stamp is-go">clean</span>
+            <div class="masthead-dates">
+              <span class="meta">run 2026-11-19</span>
+              <span class="meta">branch ideation/proof-of-success</span>
+              <span class="meta">strict · unreviewed code does not land</span>
+            </div>
+            <button type="button" class="theme-toggle" id="theme-toggle" data-mode="auto" aria-label="Colour theme: follow system">
+      <svg class="i-auto" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="M8 3v10" /><path d="M8 3a5 5 0 010 10z" fill="currentColor" stroke="none"/></svg>
+      <svg class="i-light" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="3.1"/><path d="M8 1v1.6M8 13.4V15M15 8h-1.6M2.6 8H1M12.9 3.1l-1.1 1.1M4.2 11.8l-1.1 1.1M12.9 12.9l-1.1-1.1M4.2 4.2L3.1 3.1"/></svg>
+      <svg class="i-dark" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M13.4 9.8A5.8 5.8 0 016.2 2.6a5.8 5.8 0 107.2 7.2z"/></svg>
+            </button>
+          </div>
+        </div>
+        <p class="masthead-lede">Execution record of the <a href="contract.html">Proof of Success contract</a>: <strong>6 of 6 phases completed</strong>. 52 reviewer findings are recorded below.</p>
+        <div class="flightstrip">
+          <div class="fs-cell">
+            <span class="kicker">completed</span>
+            <span class="fs-figure"><span class="num">06</span><span class="fs-of">/6</span></span>
+            <span class="fs-note">every phase in the plan finished</span>
+            <div class="meter" aria-hidden="true"><span class="m-pass"></span><span class="m-pass"></span><span class="m-pass"></span><span class="m-pass"></span><span class="m-pass"></span><span class="m-pass"></span></div>
+          </div>
+          <div class="fs-cell">
+            <span class="kicker">failed</span>
+            <span class="fs-figure"><span class="num">00</span></span>
+            <span class="fs-note">no phase failed</span>
+          </div>
+          <div class="fs-cell">
+            <span class="kicker">no-op</span>
+            <span class="fs-figure"><span class="num">00</span></span>
+            <span class="fs-note">every phase changed something</span>
+          </div>
+          <div class="fs-cell">
+            <span class="kicker">skipped</span>
+            <span class="fs-figure"><span class="num">00</span></span>
+            <span class="fs-note">nothing was skipped</span>
+          </div>
+          <div class="fs-cell">
+            <span class="kicker">review cycles</span>
+            <span class="fs-figure"><span class="num">06</span></span>
+            <span class="fs-note">across 6 phases · 3 is the cap</span>
+          </div>
+          <div class="fs-cell">
+            <span class="kicker">verify</span>
+            <span class="fs-figure"><span class="num">0</span><span class="fs-of">fail</span></span>
+            <span class="fs-note">commits 6/6 · 15 pass · 1 for a human</span>
+          </div>
+        </div>
+      </div>
+    </header>
+    <main>
+
+
+    <section class="band" id="phases" aria-labelledby="phases-h">
+      <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <h2 id="phases-h">Phases</h2>
+          <p class="sec-sub">In run order, with every reviewer finding the run produced. Findings are the data that dies in a transcript — this is the only place they survive.</p>
+        </div>
+        <span class="sec-count">6 phases</span>
+      </div>
+      <article class="phase">
+        <div class="phase-strip">
+          <div class="ph-cell ph-title">
+            <span class="ph-index">phase 01</span>
+            <h3>Gate modes and durable proof records</h3>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">result</span>
+            <span><span class="chip chip-go">PASS</span></span>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">review</span>
+            <span class="ph-val">passed</span>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">commit</span>
+            <span class="ph-val">879719c0a7b09ddeee3df21c1513235d37659803</span>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">cycles</span>
+            <span class="ph-val num">1</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <p class="phase-summary">Phase 1 is built and all four validation commands pass (typecheck clean; gate-modes 63/63; verdict-durability 9/9; full suite 34 files, 536 passed, 1 skipped): the policy's `gateMode` is replaced by seven gates with off/observe/enforce modes per tier and strict validation, the `review` gate records `workgraph-proof` results, a failed verdict write escalates instead of closing, `workgraph_gates` and the new `workgraph_status` gate lines report results, and 16 existing test files now build configs through test/helpers/config.ts. Twelve judgment calls are logged in docs/ideation/proof-of-success/implementation-notes-phase-1.html; the ones a reviewer should look at first are that an invalid policy stops claiming and judging but not heartbeats or teardown, that `review: off` escalates a reported failure rather than closing it, and that CHANGELOG.md was left alone, so the commit needs a `feat!:` subject with a `BREAKING CHANGE:` footer for the removed `gateMode` key. — Next action: commit phase 1 as `feat!:` with a `BREAKING CHANGE:` footer naming `gateMode` and `gates.review` — the diff passes review with 0 blocking findings (2 medium, 3 low). The implementation matches the spec on every listed file and interface, and the test suites cover each contract criterion; the deviations (two config readers instead of per-site catches, builder functions for the shared test config, a database trigger instead of `vi.mock`) are sound and recorded in the implementation notes. I read the diff only and did not run `npm run typecheck` or `npm test`, so run both before committing; the two medium findings concern what an invalid policy stops beyond dispatch (the manual lease tools, and judgment and recovery that do not resume once the policy is fixed).</p>
+          <div class="findings">
+            <div class="findings-head">
+              <span class="kicker">findings</span>
+              <span class="meta">5</span>
+            </div>
+            <ul>
+              <li>medium/logic /Users/gjtorikian/Developer/pi-workgraph/src/tools.ts:202 — `prepare()` still reads through the throwing `resolveConfig`, so under an invalid policy fourteen of the fifteen tools fail, including `workgraph_heartbeat`, `workgraph_release` and `workgraph_override`. A manually claimed lease can lapse and the human recovery tools are unusable over a policy typo, which is the outcome `heldConfig()` was written to prevent inside the coordinator. Only `workgraph_status` reads the policy. → Have `prepare()` read `resolveConfigWithoutPolicy(pi)` and resolve the policy only in `workgraph_status` (or at minimum exempt heartbeat, release and override); keep the policy error visible by failing `workgraph_status`, `workgraph_ready` and `workgraph_claim`, and update the README sentence &quot;all fifteen except `workgraph_init`&quot;.</li>
+              <li>medium/logic /Users/gjtorikian/Developer/pi-workgraph/src/coordinator.ts:2727 — Fixing an invalid policy resumes dispatch but not the work it stopped. A run whose judgment threw in `currentConfig()` is logged by `judge()` and never re-judged in the session (judge is only called from the completion handler at :1158 and from reconcile at :4018), so it holds its lease in `judging` until shutdown. Likewise `reconcile()` at :3760 throws into its catch at session start and is never re-run, so live leases from a prior session are not re-adopted and fall to TTL reclaim by the sweep. Neither path has a test. → Either re-run reconcile and re-judge parked runs on the first tick whose config resolves, or state in the README Gates section that a session restart is required after fixing the policy; add a test for reconcile under an invalid policy.</li>
+              <li>low/spec-deviation /Users/gjtorikian/Developer/pi-workgraph/src/coordinator.ts:2738 — Under `review: off` a non-success implementer outcome escalates; the spec (review gate step 2) says off falls through to the gate-passed tail with the summary `review off`. The deviation is defensible (it applies the one-shot rule), is tested, and is documented in the README and the implementation notes. → Keep the code; record the rule in the spec or contract so phases 2 to 5 do not assume a literal fall-through.</li>
+              <li>low/spec-deviation /Users/gjtorikian/Developer/pi-workgraph/CHANGELOG.md:1 — The spec's Rollout section asks for the `gateMode` breaking change to be stated in the CHANGELOG; the file is untouched. This is correct for this repo, since release-please writes it from commit messages, but the break will only reach the release notes through the commit. → Commit the phase with a `feat!:` subject and a `BREAKING CHANGE:` footer naming `gateMode` and `gates.review`.</li>
+              <li>low/security /Users/gjtorikian/Developer/pi-workgraph/src/config.ts:336 — The new `workgraph.policy` settings source includes `.pi/settings.json` inside the checkout, and `judgeInner` re-reads it on every iteration, so an implementer can set `review` to `off` mid-run and have its own work close unreviewed. Policy previously came only from the flag or environment. The spec requires this source and the contract assigns the fix (bar frozen at claim) to phase 3. → No change in this phase; do not release phase 1 or 2 without phase 3.</li>
+            </ul>
+          </div>
+        </div>
+      </article>
+      <article class="phase">
+        <div class="phase-strip">
+          <div class="ph-cell ph-title">
+            <span class="ph-index">phase 02</span>
+            <h3>Tree binding</h3>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">result</span>
+            <span><span class="chip chip-go">PASS</span></span>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">review</span>
+            <span class="ph-val">passed</span>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">commit</span>
+            <span class="ph-val">865ae83ccef53144b15ea2152c3919915fad1b6c</span>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">cycles</span>
+            <span class="ph-val num">1</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <p class="phase-summary">Phase 2 (tree binding) is built and all five validation commands pass (typecheck; 36 test files, 574 passed, 1 skipped; the skip predates this phase). The coordinator now snapshots a base and a result git tree per run via the new src/snapshot.ts, puts the result tree on the verdict, the gate records and a durable close stamp written before finalization, re-reviews a workspace that changed during review or after the verdict, restores the binding after a restart, and holds new non-isolated claims while a run in the same checkout is under judgment; the bridge always cuts a workgraph-owned worktree for implementers and runs later roles in the reported workspace path. Five things the reviewer and commit stage should know: (1) eight files outside the spec's Modified Files table changed, as the scout predicted (src/tools.ts, src/tools.test.ts, src/lifecycle.ts, src/policy.ts, and the gate-modes, verdict-durability, judgment, coordinator and protocol tests), while src/adapters/workspace.ts needed no edit; (2) the claim-wait rule is unconditional, so an in-session-only setup with no reviewer now works one issue and then waits for a reviewer or a workgraph_override release; (3) a test seam, CoordinatorDeps.beforeAcceptance, was added for the edit-after-verdict case; (4) CHANGELOG.md was not hand-edited, so the commit needs a feat!: subject and a BREAKING CHANGE: footer naming the non-git behavior and gates.tree-binding &quot;observe&quot;; (5) eleven gap decisions are logged in docs/ideation/proof-of-success/implementation-notes-phase-2.html. Changes are unstaged, with the three new files registered by git add -N; nothing was committed. On the relayed question: correct, this build stage cannot launch subagents (no Agent tool here), so the scout and reviewer run as sibling workflow stages rather than under this one. — PASS, ready to commit: 0 critical, 0 high, 3 medium, 4 low. The diff implements every spec section (snapshot plumbing via a temp index and refs/workgraph anchors, workspace report and routing, base/result binding, verdict/fingerprint/stamp binding with the stamp before finalization, claim-wait, recovery), follows the workspace.ts git helper, recordVerdict and reconstructAuthorCompletion patterns, and the new suites cover each spec experiment against real git repositories; the Stamp tree fields being optional and the extra touched files (lifecycle.ts, tools.ts, several existing suites) are justified by the observe/unknown path and the default-enforced gate. Fix first: the claim-wait bypass through dispatchImplementation, then the pre-upgrade re-adoption behavior and the two missing coordinator error-path tests. This review was read-only, so the validation commands (npm run typecheck, npm test) were not run by the reviewer.</p>
+          <div class="findings">
+            <div class="findings-head">
+              <span class="kicker">findings</span>
+              <span class="meta">7</span>
+            </div>
+            <ul>
+              <li>medium/logic src/coordinator.ts:3999 — The claim-wait rule is only checked in tickInner against the executor selected for the claim role. A planned issue claimed for an isolated planner reaches dispatchImplementation (src/coordinator.ts:2023), which can select a non-isolated implementer and start work in a checkout that already holds a run under judgment; that run's review is then discarded as &quot;workspace changed during review&quot; and can escalate. → Apply the same state.judged/samePath check in dispatchImplementation before recordSharedBase (hand the issue back via handBackAfterPlanning when the checkout is occupied), and add a workspace-claims case with an isolated planner plus a non-isolated implementer.</li>
+              <li>medium/spec-deviation src/coordinator.ts:3339 — The spec's Failure Modes row for a run from before the upgrade says &quot;Snapshot at re-adoption and send through review&quot;. The fallback bindResult(run, author, attempt, undefined, bindingMode) snapshots a result but can never establish a base (the reconstructed completion carries no workspace, no base keys are stored), so tree-binding is unknown and, under the default enforce at medium/high, the run escalates with the misleading reason &quot;the executor reported no base revision for its workspace&quot; (src/coordinator.ts:813) instead of being reviewed. No test covers a run-completed event with no tree. → Either record a base for such a run at re-adoption so it can go through review as the spec states, or keep the escalation and say so in the README upgrade note with an accurate reason; add a workspace-claims restart case whose run-completed event has no workspacePath/tree.</li>
+              <li>medium/testing test/proof-binding.test.ts:379 — The Error Handling row &quot;Reported workspace path does not exist → tree-binding: unknown&quot; is covered only at the snapshot unit level (treeOf throws). No coordinator case drives an implementer that reports a nonexistent path (the &quot;workspace path does not exist&quot; branch of gitFailure in src/coordinator.ts) or a baseRevision that does not resolve (src/coordinator.ts:807). → Add two integration cases in &quot;the tree-binding gate&quot;: completion with workspace.path pointing at a missing directory, and an isolated completion with an unresolvable baseRevision; assert the unknown record, the reason text, and escalate-vs-observe behavior.</li>
+              <li>low/security src/coordinator.ts:803 — The executor-reported baseRevision, and tree/commit values read back from issue metadata, are passed to git as positional revision arguments with no shape check (treeOfCommit at src/snapshot.ts:203, changedFiles' baseTree/tree). A value starting with &quot;-&quot; is parsed as an option (git diff accepts --output=&lt;file&gt;). → Validate these against /^[0-9a-f]{40,64}$/ before use (treat a mismatch as tree-binding unknown), or pass --end-of-options ahead of the revisions.</li>
+              <li>low/logic src/coordinator.ts:4759 — recheckWorkspace at re-adoption awaits setMetadata, which can throw; the throw lands in reconcile's outer catch after the run was already pushed to state.judged with an inbox and heartbeat, so judgment is never resumed for it and the remaining issues in the loop are skipped. → Wrap the re-adoption recheck in its own try/catch (log, leave the run's tree as recorded) so judge(run, author) is still queued and the loop continues.</li>
+              <li>low/logic src/coordinator.ts:3591 — The drift checks (during review, and before the stamp in beforeAcceptance) escalate after MAX_REVIEW_RETRIES whenever a tree is bound, including when tree-binding is &quot;observe&quot;, whose stated contract in src/policy.ts is &quot;never blocks&quot;. The spec mandates the bounded escalation without a mode qualifier, so the behavior stands. → State in the README Tree binding section that the workspace-changed retry bound applies under observe as well as enforce (only &quot;off&quot; disables it).</li>
+              <li>low/spec-deviation CHANGELOG.md:1 — Rollout Considerations says the README and the CHANGELOG name the breaking change and gates.tree-binding: &quot;observe&quot;. The README does; CHANGELOG.md is untouched, and it is generated from conventional commits. → Do not hand-edit it; commit this phase as feat(...)! with a BREAKING CHANGE footer that states medium/high work outside a git repository no longer closes and names gates.tree-binding: &quot;observe&quot;.</li>
+            </ul>
+          </div>
+        </div>
+      </article>
+      <article class="phase">
+        <div class="phase-strip">
+          <div class="ph-cell ph-title">
+            <span class="ph-index">phase 03</span>
+            <h3>Core-run check and waiver</h3>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">result</span>
+            <span><span class="chip chip-go">PASS</span></span>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">review</span>
+            <span class="ph-val">passed</span>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">commit</span>
+            <span class="ph-val">accaf34d2ca7b555cfce06f5ca709ab398c20cc5</span>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">cycles</span>
+            <span class="ph-val num">1</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <p class="phase-summary">Phase 3 built, unstaged and uncommitted: the coordinator now runs the check command itself against the result tree before any review (src/check.ts runner, durable receipts, failed check sent down the shared revise path as a code-authored finding, one-shot and post-finalization checks), approve/create/split refuse medium- and high-risk work without a check, repository default or waiver, and the bar (tier, gate policy, criteria, check) is frozen at claim with bar-frozen/bar-changed events and recovery. All four validation commands pass (typecheck clean; proof-check 38, check-waiver 19, full suite 631 passed / 1 pre-existing skip). Two things differ from the spec and are logged with 18 other decisions in docs/ideation/proof-of-success/implementation-notes-phase-3.html: receipt reuse is scoped to the workflow run (a new claim re-checks), and check logs are kept out of snapshots by a self-ignoring proof/.gitignore because the store's own .gitignore did not cover them. Thirteen files outside the spec's Modified Files table changed: src/verdict.ts, src/store.ts, src/lifecycle.ts, src/snapshot.ts, src/policy.ts and eight existing test suites. — Cycle 1 of 3 for /Users/gjtorikian/Developer/pi-workgraph/docs/ideation/proof-of-success/spec-phase-3.md: PASS with 0 blocking findings (4 medium, 9 low). The diff implements every spec component (runner, authoring and refusal rule at all three tool sites, frozen bar with recovery, receipts, the check gate on reviewed/planned/one-shot paths, the post-finalization re-check, README) and follows the tools.ts and coordinator.ts patterns; the tests exercise real processes and cover each spec experiment and key scenario, and the builder's deviations (settle on exit, run-scoped receipts, the no-tree `unknown`, the `failed` stamp value) are deliberate and documented. It is ready to commit; the two medium logic items worth fixing soon are the unguarded one-shot failure write after a long check (src/coordinator.ts:1860) and the missing retry in recheckFinalized (src/coordinator.ts:1466). I reviewed by reading the diff and source only and did not run typecheck or the test suite.</p>
+          <div class="findings">
+            <div class="findings-head">
+              <span class="kicker">findings</span>
+              <span class="meta">13</span>
+            </div>
+            <ul>
+              <li>medium/logic src/coordinator.ts:1860 — finishOneshot's check-failure branch writes phase=ready / class=reviewed with a raw, unguarded setMetadata after a check that can run for up to the timeout (10 min default). The only fencing (verifyHolding in onCompleted) happened before the check, and stillHeld() only reflects in-memory state, so a workgraph_override release (issue reset to draft) that lands during the check and before the next heartbeat is overwritten back to ready and the issue re-dispatches without re-approval. The raw write is pre-existing, but this diff widens its stale window from milliseconds to minutes → After evaluateCheck returns in finishOneshot, re-verify the lease and persisted workflow-run id (the same verifyHolding + workflowRunId comparison onCompleted uses) or guard the write on phase === implementing, and abandon the run when it no longer holds.</li>
+              <li>medium/logic src/coordinator.ts:1466 — recheckFinalized treats a workspace that moved during the post-finalization check as an immediate `unknown` and, under enforce, escalates with `check failed on the tree finalization produced: the workspace changed again while the check ran`. Spec step 3 (discard, re-snapshot, retry at most twice) is not applied on this path, and the escalation text says the check failed when it may have passed. Finalization's external effects have already happened, so this is the most expensive place to escalate on a transient move → Apply the same bounded retry (MAX_CHECK_RETRIES) on the finalized tree, and word the exhausted case as `workspace keeps changing during the check` rather than `check failed`.</li>
+              <li>medium/spec-deviation src/coordinator.ts:1288 — The check gate has a sixth outcome the spec's gate table does not list: a check with no bound tree is `unknown` and escalates under enforce (check enforces at every tier). Because checkResultTree uses boundTreeOf(), which needs a base tree as well as a result tree, a run with a result tree but no base (executor reported no base revision) also escalates with `the check needs a result tree and there is none`, which is inaccurate. With a repository default configured, low-risk one-shot work outside git, with tree-binding off, or with an unbindable base now escalates where it closed before. Documented in README and the implementation notes, but it is a behavior the spec did not decide → Get the decision recorded in the spec/decision log; separately, either run the check against run.resultTree when only the base is missing or make the reason say the base is missing.</li>
+              <li>medium/spec-deviation src/proof.ts:669 — Receipt reuse is keyed by workflowRunId + tree + commandDigest (also receiptKey at src/coordinator.ts:1177); the spec says receipts are cached by `tree + commandDigest` and `one tree is checked once`. A new claim (one-shot promoted to reviewed, reviewed promoted to planned, release + re-approve) re-runs the check on an identical tree. The rationale (retrying a failure caused outside the tree, not letting an old pass stand in) is sound and documented in the notes and README, but it changes the spec's stated cache key → Keep the behavior and update the spec's step 1 and the `ensureReceipt` contract to say `per workflow run`, or drop the run scoping if cross-claim reuse was intended.</li>
+              <li>low/spec-deviation src/check.ts:320 — runCheck settles on the child's `exit` event plus an idle/drain window (EXIT_IDLE_MS 100 ms, EXIT_DRAIN_MS 2 s) instead of `only on the child's close event` (spec step 1). The deviation is needed for the spec's own background-child experiment and failure-mode row, and is documented. Residual risk: if the event loop is blocked for more than 100 ms right after exit (the coordinator runs synchronous git snapshots for other runs), the idle timer can fire before buffered output is read and the log tail is cut; pass/fail is unaffected and the hash still matches the file → Update the spec wording; consider settling on `close` when it arrives and only falling back to the idle timer after one further poll turn (e.g. setImmediate after the last read) so buffered output is never dropped.</li>
+              <li>low/spec-deviation src/proof.ts:337 — StampCheck adds a fourth value, `failed` (check failed under observe); spec step 7 lists `passed`, `waived` or `none`. Reasonable and documented in README, but consumers written against the spec will not expect it → Record the fourth value in the spec, or confirm `none` was intended for observe-mode failures.</li>
+              <li>low/logic src/coordinator.ts:1134 — run.barChanges lives only in memory, so a bar change already reported before a restart is reported again after re-adoption; the spec's `exactly one bar-changed event` holds only within one process lifetime → On adoption, seed barChanges from existing `bar-changed` events for the run (currentDigest), or accept and document the duplicate.</li>
+              <li>low/security src/coordinator.ts:5254 — adoptBar trusts the bar parsed from the newest `bar-frozen` event without comparing barDigest(frozen) to `workgraph_bar_digest` on the issue. The digest key exists for exactly this and the comparison is one line; a mismatch currently passes silently → Compare the reconstructed bar's digest with barDigestOf(cur) and record a `bar-changed` event (as the lost-event branch already does) when they differ.</li>
+              <li>low/logic src/coordinator.ts:1856 — After finalization, when amendAfterFinalization cannot read the tree (git failure) it returns undefined and the close proceeds with no re-check, which is fail-open on a path every other check outcome treats fail-closed. This matches the spec literally (`when phase 2 recorded a finalizedTree`) → Consider treating an unreadable post-finalization tree as `unknown` for the check gate when the bar has a check and the mode is enforce.</li>
+              <li>low/testing test/proof-check.test.ts:491 — Spec step 10 asks to confirm no lease expires during a long check. The code relies on the interval heartbeat (startHeartbeat/beat), which is correct, but no test pins it: nothing runs a check longer than leaseTtlMs and asserts the lease was renewed and the receipt kept → Add one case with a short leaseTtlMs/heartbeatMs and a check that outlasts the TTL, asserting the run still holds and closes.</li>
+              <li>low/logic src/tools.ts:814 — workgraph_status prints the check as resolveCheck(issue, config) would freeze it at the next claim. For a run in flight whose bar differs (the `bar-changed` case), status shows a command that is not the one being run → When the issue is claimed, show the frozen command from the `bar-frozen` event (or note `changed since claim` when the digests differ).</li>
+              <li>low/spec-deviation src/tools.ts:998 — The workgraph_init guideline tells the agent to set `check` to `the command that proves the work (the repository's test command, e.g. npm test)` on its own, while the spec says a human sets the check and the parameter description says `Comes from the human`. An agent-chosen trivially passing command stamps `passed` with no marker, unlike a waiver → Align the guideline with the parameter description: use the command the human named or the repository default, and ask when there is neither.</li>
+              <li>low/pattern-mismatch src/types.ts:472 — The six new `check` / `checkWaiver` schema entries (lines 468-473, 499-504, 588-593) are single lines well past the file's wrap width, where neighboring options wrap `description` onto its own line; src/recovery.ts:23 has the same in a header comment → Run the formatter over the touched files.</li>
+            </ul>
+          </div>
+        </div>
+      </article>
+      <article class="phase">
+        <div class="phase-strip">
+          <div class="ph-cell ph-title">
+            <span class="ph-index">phase 04</span>
+            <h3>Reviewer verdict hardening</h3>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">result</span>
+            <span><span class="chip chip-go">PASS</span></span>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">review</span>
+            <span class="ph-val">passed</span>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">commit</span>
+            <span class="ph-val">987ce3cf3b70a261d61ff640cba32722a98380c9</span>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">cycles</span>
+            <span class="ph-val num">1</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <p class="phase-summary">Phase 4 is built and all five validation commands pass (typecheck clean; full suite 41 files, 709 passed, 1 pre-existing skip): the criteria-evidence gate (numbered criteria, bounded review retry, unmet criteria as blocking findings), the citation check and the fail-safe blocker recheck with its second `workgraph-verdict recheck` record, and `provenance.context` carried from the bridge to the verdict record and `workgraph_status`. Everything is unstaged with `git add -N` on the four new files; 14 judgment calls are logged in docs/ideation/proof-of-success/implementation-notes-phase-4.html — the main one is that unmet-criterion findings are appended after the citation check rather than before as spec step 5 says (otherwise the spec's own experiment fails), and nine existing blocker fixtures plus two criteria fixtures were repaired rather than gates switched off. CHANGELOG.md is untouched, so the commit needs a `feat(verdict)!:` subject with a `BREAKING CHANGE:` footer naming the `criteria` field and `gates.criteria-evidence: &quot;observe&quot;`. — PASS, cycle 1 of 3: 0 critical, 0 high, 3 medium, 2 low — ready to commit. The diff implements all four parts of spec-phase-4.md (numbered criteria, the `criteria-evidence` gate, citation check plus blocker recheck, review context in provenance) in the style of the pattern files, with the one departure from the spec (unmet findings joining after the blocker checks) justified and written down in the implementation notes. I reviewed by reading the diff only and did not run `npm run typecheck` or `npm test`, so run both before committing. On your question &quot;you can't launch multiple subagents?&quot;: this reviewer step has only Read, Bash and StructuredOutput, with no tool for launching subagents, so the review ran as a single agent; whether the workflow fans out in parallel is decided by the workflow script, not by this step.</p>
+          <div class="findings">
+            <div class="findings-head">
+              <span class="kicker">findings</span>
+              <span class="meta">5</span>
+            </div>
+            <ul>
+              <li>medium/spec-deviation src/coordinator.ts:4819 — Findings built from `unmet` criteria are appended AFTER `checkCitations` and the recheck, and are left out of the `review` gate's result; spec step 5 of &quot;Verdict shape and the criteria-evidence gate&quot; says they are &quot;appended before the citation step&quot;. The deviation is needed (a citation-less `author: &quot;reviewer&quot;` finding would be downgraded on any bound tree, breaking the spec's own fourth experiment and the Failure Modes row &quot;unmet criteria ... needs no citation&quot;) and is recorded in docs/ideation/proof-of-success/implementation-notes-phase-4.html → Keep the code; amend step 5 of spec-phase-4.md to say unmet findings join after the blocker checks and block through the criteria gate, so the spec and the code agree.</li>
+              <li>medium/pattern-mismatch src/coordinator.ts:3731 — `requestRecheck` ends an unaccepted recheck (line 3731) and a stalled accepted one (line 3745) with fire-and-forget `publishCancel`, then lets the revision start. The review path it is patterned on (src/coordinator.ts:4483-4491) waits on `cancelAndAwaitAck` and drops the run when the executor may still be live. A recheck that never acks can still be running in the workspace beside the revision, and `discardIfMoved` only compares the tree at that instant → When `run.supportsCancellation` is true, await `cancelAndAwaitAck(run, config.acceptTimeoutMs)` before returning `failed`; if that is deliberately skipped, say in the function comment why a live recheck beside a revision is safe.</li>
+              <li>medium/testing test/criteria-evidence.test.ts:512 — No integration case combines a reviewer blocker with criterion answers. Untested through the coordinator: (a) a standing reviewer blocker plus an `unmet` criterion (both must reach the revision's `priorFindings` via `judged`), (b) a standing blocker plus an unanswered criterion (README says the work is revised first), (c) every blocker downgraded by the recheck plus an unanswered criterion (must fall through to the review retry, not close) → Add three cases using the test/blocker-recheck.test.ts `setUp` with criteria passed to `approve`, asserting the request sequence and the two gate records for each.</li>
+              <li>low/performance src/coordinator.ts:4715 — The recheck is requested whenever a reviewer blocker survives, including when `gates.review` is `observe` (the low-tier default), where no blocker can send work back. Each blocking verdict there costs one extra reviewer run of up to `RECHECK_WAIT_MS` for record accuracy only. It is asserted on purpose in test/gate-modes.test.ts:827 and documented in the README → No change required; consider skipping the recheck when neither the review gate nor an unmet criterion will block, or confirm the cost is accepted.</li>
+              <li>low/spec-deviation CHANGELOG.md:1 — Rollout Considerations says &quot;The CHANGELOG names the `criteria` field and the escape&quot;; CHANGELOG.md is untouched. Git history shows it is written only by release commits, so this is expected at this stage → Put the breaking change in the phase commit body: name `Verdict.criteria` and the `gates.criteria-evidence: &quot;observe&quot;` (or `off`) escape, so the release entry carries both.</li>
+            </ul>
+          </div>
+        </div>
+      </article>
+      <article class="phase">
+        <div class="phase-strip">
+          <div class="ph-cell ph-title">
+            <span class="ph-index">phase 05</span>
+            <h3>Diff guards</h3>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">result</span>
+            <span><span class="chip chip-go">PASS</span></span>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">review</span>
+            <span class="ph-val">passed</span>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">commit</span>
+            <span class="ph-val">0ade818aa0a62432079ecb9e9bf1c4667b987bf9</span>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">cycles</span>
+            <span class="ph-val num">1</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <p class="phase-summary">Phase 5 (diff guards) is built and all four validation commands pass (typecheck, diff-guards 71/71, proof-check 38/38, full suite 780 passed, 1 pre-existing conditional skip). The three guards (weakened-tests, scope, unproven-tests) now run in judgeInner after the check with one revision round outside maxRevisions and then a human decision (`allow`), plus the base-tree check result with optional setup and the red-base escalation. Deviations from the spec, all logged in docs/ideation/proof-of-success/implementation-notes-phase-5.html: setup, testGlobs and the approved plan's paths are frozen on the bar; baseReceipt/unprovenTests live in the coordinator; base receipts use their own marker; scopeGuard drops the manifestChanged flag; guard questions are marked by a core-written workgraph_decision_gate key. One fix outside the spec: treeOf in src/snapshot.ts missed same-size edits made in the second the index was written (the new suite failed about one run in three until the index copy kept its mtime; a regression test covers it). Fourteen existing fixtures were repaired rather than switching gates off: ten failing-check commands now pass on the base, and two check-waiver cases now expect `escalated`. Changes are unstaged, with `git add -N` on the two new files; nothing was committed. — Next action (5 min): decide whether a failing check should escalate when the base only fails for lack of `check.setup` (/Users/gjtorikian/Developer/pi-workgraph/src/coordinator.ts:4896) — it is the one finding that changes default behavior for most repositories. Otherwise the phase is ready to commit: all three guards, the base receipt, setup, the round-then-decision flow, the override clear, both planner prompts and the README match the spec, and /Users/gjtorikian/Developer/pi-workgraph/test/diff-guards.test.ts covers every key scenario with specific assertions; 0 critical, 0 high, 4 medium, 6 low. I read the diff and tests but did not run `npm test` or the typecheck (the reviewer step is read-only), and on the relayed question: this step has no tool for launching subagents, so the review was done as a single pass.</p>
+          <div class="findings">
+            <div class="findings-head">
+              <span class="kicker">findings</span>
+              <span class="meta">10</span>
+            </div>
+            <ul>
+              <li>medium/logic src/coordinator.ts:4896 — The red-base rule follows the spec literally, but with no `check.setup` a check that needs installed dependencies always fails in the fresh base worktree, so the first failing check on any such issue escalates instead of starting a revision (the phase 3 revision loop is effectively off for the README's own `npm test` example until setup is configured). The decision log treats a missing setup command as an `unknown` cause, not a red base → Get a human call before commit: either keep it (it is documented in the README and in the escalation hint) or treat a base failure as undetermined when `run.bar.setup` is unset and revise as phase 3 does.</li>
+              <li>medium/logic src/guards.ts:239 — `weakenedTests` wraps deletion detection and `addedLines` in one try, so when the diff cannot be read (over 16 MiB, argument list too long) the already-computed `deleted` list is discarded and the result is `unknown`, which never blocks. A large fixture added under `test/` blinds the guard to a deleted test file in the same change → Catch the `addedLines` failure separately and still return `violation` when `deleted` is non-empty; only fall back to `unknown` when nothing else was found.</li>
+              <li>medium/spec-deviation src/coordinator.ts:1760 — `baseReceipt` and `unprovenTests` (line 1795) are private closures in the coordinator with different signatures (`BaseReceipt | Undetermined | &quot;released&quot;`, extra `spec`/`tree` params), where the spec's File Changes put `baseReceipt(run)` in src/check.ts and `unprovenTests(run, changedTestFiles)` in src/guards.ts as exports; `scopeGuard` (src/guards.ts:308) also drops the `manifestChanged` parameter in favor of a per-directory lookup. The placement matches the named pattern (`ensureReceipt` is at src/coordinator.ts:1353) and the behavior matches → No code change needed; record the deviation in the commit message or update the spec tables so the next phase does not look for these in check.ts and guards.ts.</li>
+              <li>medium/testing test/diff-guards.test.ts:1180 — The bound exemption is only tested with `maxRevisions: 0` and a clean review, which exercises `guard === undefined` but not the subtraction `attempt - 1 - run.guardRounds` (src/coordinator.ts:3995). No case covers a reviewer or check block after a guard round, a round where one blocked gate is spent and another is not, or `guardRounds` rebuilt on resume → Add one integration case with `maxRevisions: 1`: guard round, then a reviewer blocking finding, and assert one more revision is granted and the next block escalates.</li>
+              <li>low/logic src/coordinator.ts:2052 — `recheckFinalized` re-runs the check when finalization changed the tree, but the three guards are not evaluated on the finalized tree, so a test deleted or skipped during finalization is never read by `weakened-tests` → Confirm whether finalization can alter test files; if it can, evaluate the guards on the finalized tree (escalating from `verifying`), or state the gap in the README beside &quot;One-shot work is not guarded&quot;.</li>
+              <li>low/logic src/coordinator.ts:1718 — `checkBaseIn` records a base run that timed out or was killed by a signal as a failed base receipt, caches it in memory and on the trail, and `baseReceiptFor` returns it to every later claim; one transient base failure makes every later check failure on that issue escalate as &quot;already fails on the base tree&quot; and pins `unproven-tests` at `unknown`. `unprovenTests` (line 1838) already treats only a clean non-zero exit as an answer → Apply the same rule to the base: return `{ unknown }` and do not persist when `timedOut`, `signal` or a null exit code is present.</li>
+              <li>low/logic src/coordinator.ts:2028 — When one blocked gate has spent its round and another has not, the run goes straight to `decide` with both gates in the question and in `workgraph_decision_gate`, so the unspent guard never gets its revision round and a single `allow` accepts a violation the implementer was never asked to fix → Either put only the spent gates in the decision (and leave the other to its round on the next tree), or document the combined behavior in the README's &quot;One revision round, then a human&quot; section.</li>
+              <li>low/logic src/coordinator.ts:6510 — On resume `guardRounds` is `min(guardRoundsOf(cur).length, attempt - 1)`, but `workgraph_guard_rounds` outlives the claim and counts gates, not rounds: gates spent in an earlier claim, or two gates spent in one round, are counted as rounds of this claim and grant extra revisions past `maxRevisions` after a restart → Persist the claim's guard-round count with the transition (or record the attempt each round started at) and read that back instead of estimating.</li>
+              <li>low/performance src/coordinator.ts:1931 — The scope target filter calls `fileAt` on both trees for every slash-less target, which spawns a synchronous `git cat-file blob` and reads up to 16 MiB of content only to learn whether the path exists → Use an existence probe (`git cat-file -e &lt;tree&gt;:&lt;path&gt;`) or a single `ls-tree` over the candidate names.</li>
+              <li>low/spec-deviation src/snapshot.ts:187 — `treeOf` now copies the real index's mtime onto the temporary index, a behavior change to phase 2 code that the spec does not list; src/policy.ts, src/proof.ts, src/lifecycle.ts and src/config.ts are also modified without appearing in File Changes, and two metadata keys beyond the spec's two were added (`workgraph_guard_allowed_by`, `workgraph_decision_gate`). The racy-index fix is correct and tested (test/diff-guards.test.ts:525), and the extra keys are what keep an executor's forged question from becoming an allowance → No code change; name these in the commit message so the phase 2 change and the extra keys are traceable.</li>
+            </ul>
+          </div>
+        </div>
+      </article>
+      <article class="phase">
+        <div class="phase-strip">
+          <div class="ph-cell ph-title">
+            <span class="ph-index">phase 06</span>
+            <h3>Outcome step and scorecard</h3>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">result</span>
+            <span><span class="chip chip-go">PASS</span></span>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">review</span>
+            <span class="ph-val">passed</span>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">commit</span>
+            <span class="ph-val">9a538b2352dee742555044e9ff05c6d0e72cd528</span>
+          </div>
+          <div class="ph-cell">
+            <span class="kicker">cycles</span>
+            <span class="ph-val num">1</span>
+          </div>
+        </div>
+        <div class="phase-body">
+          <p class="phase-summary">Phase 6 is built and all five validation commands pass (typecheck, the new outcome suite at 48 tests, the adapter suite, the hosting-name grep, and the full suite at 828 passed, 1 skipped); nothing is staged or committed, and the two new files are registered with `git add -N`. It adds the outcome record, `workgraph_record_outcome`, `workgraph_scorecard`, and the optional `WORKGRAPH_OUTCOME` step launched in the background after a gate close. Two things differ from the spec: the bridge offers background launch only on pi-subagents 0.41 and 0.89 (0.34.8 is not published, and 0.34.0 refuses an async launch during a foreground run), and the `finalizer` role is now offered when either finalization or the outcome step is configured. Nine decisions are logged in docs/ideation/proof-of-success/implementation-notes-phase-6.html. — PASS for cycle 1: 0 blocking findings, 3 medium, 9 low. Every file in the spec's File Changes is implemented as described (record, tool, scorecard, background launch under the shared `finalizer` role, launch after both close paths, completion route, deadline sweep, restart re-tracking, README), nothing re-implements a rejected decision, and the tests cover spec experiments (a) through (g) plus the real-bridge no-foreground-delay case. Two things I could not check: I did not run `npm run typecheck` or the test suites (this reviewer is limited to git and file reads), and the upstream claims for pi-subagents 0.41.0 and 0.89.1 could not be confirmed because the package is not installed here. Run the spec's validation commands before committing; the mediums can follow in a later change.</p>
+          <div class="findings">
+            <div class="findings-head">
+              <span class="kicker">findings</span>
+              <span class="meta">12</span>
+            </div>
+            <ul>
+              <li>medium/spec-deviation /Users/gjtorikian/Developer/pi-workgraph/src/coordinator.ts:4988 — With `outcome` configured but no close stamp for the run (tree-binding and check both `off`), `launchOutcomeInner` returns with no step, no `unknown` record and no log line; spec step 1 conditions the launch only on `config.outcome`, so a configured feature silently does nothing (only the README says so) → Add a `logSkipOnce` naming the reason (no stamp to grade) before the return, and keep the README note.</li>
+              <li>medium/performance /Users/gjtorikian/Developer/pi-workgraph/src/outcome.ts:540 — `scorecardRows` loads every accepted-closed issue in history and reads each comment trail twice (`gradableClose` -&gt; `latestStamp`, then `listComments`) before `scorecard()` applies the window, so each tool call costs 2N comment queries over all-time history → Pass the window cutoff into `scorecardRows`, skip rows whose `closed_at` is outside it before reading comments, and reuse one `listComments` result for both the stamp and the outcome.</li>
+              <li>medium/testing /Users/gjtorikian/Developer/pi-workgraph/test/outcome.test.ts:806 — Four new branches have no test: the repair path in `recordUnknownOutcome` (a record exists but status is still `pending` at the deadline, coordinator.ts:4861), the sweep clearing a `pending` status that names no workflow run (coordinator.ts:5129), a cancel that arrives before the launch receipt (pi-subagents.ts:1496), and a one-shot close with finalization configured → Add one case for each.</li>
+              <li>low/logic /Users/gjtorikian/Developer/pi-workgraph/src/coordinator.ts:4993 — The finalization result is read from metadata without checking that it belongs to this run; `workgraph_finalization_result` is cleared only when finalization starts again (coordinator.ts:4567) and an override release does not clear it, so an issue re-run after finalization was unconfigured hands the step the previous run's result → Include it only when `heldConfig().finalization` is set and `workgraph_finalization_status` is `success`.</li>
+              <li>low/logic /Users/gjtorikian/Developer/pi-workgraph/src/tools.ts:1084 — While a step is `pending`, any caller of `workgraph_record_outcome` (a human in the chat session included) has its record attributed to the step's `executionId` → Document that the id means 'a step was awaited', or attach it only when the caller can be tied to the step.</li>
+              <li>low/logic /Users/gjtorikian/Developer/pi-workgraph/src/coordinator.ts:5129 — `sweepOutcomes` is not exclusive across sessions: two coordinators on one repository both pass the `latestOutcome === undefined` check at the deadline and each write an `unknown` record (and each re-track the other's pending steps) → Accept and note it in the function comment, or re-read the status immediately before the write.</li>
+              <li>low/spec-deviation /Users/gjtorikian/Developer/pi-workgraph/src/coordinator.ts:5171 — The deadline sweep publishes a `run:cancel` that interrupts the step upstream; the spec only says to record `unknown` and notes the child can still report through the tool → Keep it if intended (the bridge already passes the same `timeoutMs` upstream), and say in the README that a step is interrupted at its deadline.</li>
+              <li>low/spec-deviation /Users/gjtorikian/Developer/pi-workgraph/src/outcome.ts:396 — `Scorecard.byCheck` is `Record&lt;StampCheck, ...&gt;` and adds a `failed` bucket; the spec types it as `&quot;passed&quot; | &quot;waived&quot; | &quot;none&quot;`. Defensible because `StampCheck` includes `failed` (proof.ts:362) → Update the spec snippet to match, no code change needed.</li>
+              <li>low/spec-deviation /Users/gjtorikian/Developer/pi-workgraph/src/types.ts:655 — `RecordOutcomeParams.outcome` excludes `unknown` although the spec's `Outcome` schema includes it and the tool section does not restrict it; consistent with the report sentence (clean, needed_fixes or abandoned) → Record the decision in the spec; no code change needed.</li>
+              <li>low/spec-deviation /Users/gjtorikian/Developer/pi-workgraph/src/lifecycle.ts:353 — `src/lifecycle.ts` is modified (four outcome accessors) but is not in the spec's File Changes; the accessors follow the file's existing `bindingValue` pattern → Add the file to the spec's Modified Files table.</li>
+              <li>low/logic /Users/gjtorikian/Developer/pi-workgraph/src/adapters/pi-subagents.ts:1538 — A background run whose `subagent:async-complete` never arrives (acceptance timed out, upstream lost the run, cancel never acknowledged) stays in `backgroundRuns` until teardown, and nothing caps how many background steps run at once → Drop an entry once its `timeoutMs` plus a margin has passed, and consider a cap or a README note on concurrent steps.</li>
+              <li>low/logic /Users/gjtorikian/Developer/pi-workgraph/README.md:1147 — The outcome example puts a bare `--workgraph-subagents-executor='{...}'` line inside a `bash` block after an `export`; pasted as is, it is not a valid command → Show it as an argument to `pi` or as the `WORKGRAPH_SUBAGENTS_EXECUTOR` export.</li>
+            </ul>
+          </div>
+        </div>
+      </article>
+      </div>
+    </section>
+
+    <section class="band" id="verify" aria-labelledby="verify-h">
+      <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <h2 id="verify-h">Verification</h2>
+          <p class="sec-sub">The contract’s completion predicate, run against the repository after the phases finished. The line below is verbatim.</p>
+        </div>
+      </div>
+      <div class="verify">
+        <div>
+          <p class="verify-line">VERIFY proof-of-success: commits=6/6 pass=15 fail=0 judgment=1</p>
+          <p class="verify-note">Exit 0 — every command criterion passed and every phase expected to commit did. Criteria marked for judgment still need a human to look.</p>
+        </div>
+        <span class="stamp is-go">verified</span>
+      </div>
+      </div>
+    </section>
+
+    <section class="band" id="close" aria-labelledby="close-h">
+      <div class="wrap">
+        <div class="close">
+          <div>
+            <span class="kicker">what to do next</span>
+            <h2 id="close-h">This run is done.</h2>
+            <p>Every phase completed with a passing review, and verification passed.</p>
+          </div>
+          <div class="close-meta">
+            <span class="stamp is-go">clean</span>
+            <span class="meta">2026-11-19</span>
+          </div>
+        </div>
+        <ul class="links">
+        <li><a href="contract.html">contract.html</a><span class="meta">the plan this run executed</span></li>
+        <li><a href="implementation-notes-phase-1.html">implementation-notes-phase-1.html</a><span class="meta">implementation notes</span></li>
+        <li><a href="implementation-notes-phase-2.html">implementation-notes-phase-2.html</a><span class="meta">implementation notes</span></li>
+        <li><a href="implementation-notes-phase-3.html">implementation-notes-phase-3.html</a><span class="meta">implementation notes</span></li>
+        <li><a href="implementation-notes-phase-4.html">implementation-notes-phase-4.html</a><span class="meta">implementation notes</span></li>
+        <li><a href="implementation-notes-phase-5.html">implementation-notes-phase-5.html</a><span class="meta">implementation notes</span></li>
+        <li><a href="implementation-notes-phase-6.html">implementation-notes-phase-6.html</a><span class="meta">implementation notes</span></li>
+        </ul>
+        <div class="review-cmd">
+          <div class="cmd">
+            <span class="cmd-text" id="cmd-diff">git diff main...ideation/proof-of-success</span>
+            <button type="button" class="copy" data-copy="cmd-diff">copy</button>
+          </div>
+        </div>
+        <p class="colophon">Generated by <code>ideation:run-report-gen</code> from <code>docs/ideation/proof-of-success/run-2026-11-19.json</code>. That JSON is the source of truth for this page — edit the record and re-render rather than editing this file, which is overwritten in place.</p>
+      </div>
+    </section>
+    </main>
+    <script>
+(function () {
+  'use strict';
+
+  /* ---- copy ------------------------------------------------------------ */
+  function flash(btn, label) {
+    var prior = btn.dataset.label || btn.textContent;
+    btn.dataset.label = prior;
+    btn.textContent = label;
+    btn.dataset.state = 'done';
+    setTimeout(function () {
+      btn.textContent = prior;
+      btn.removeAttribute('data-state');
+    }, 1800);
+  }
+  document.querySelectorAll('.copy[data-copy]').forEach(function (btn) {
+    btn.setAttribute('aria-live', 'polite');
+    btn.addEventListener('click', function () {
+      var target = document.getElementById(btn.dataset.copy);
+      if (!target) return;
+      var text = target.textContent.trim();
+      /* Reports are opened over file://, where navigator.clipboard is absent
+         entirely — reading it throws before any rejection handler could run,
+         so the guard comes before the call. Select the text first so the
+         "press ⌘C" fallback is a true instruction and not an excuse. */
+      var manual = function () {
+        if (window.getSelection && document.createRange) {
+          var range = document.createRange();
+          range.selectNodeContents(target);
+          var sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+        flash(btn, 'press ' + (navigator.platform.indexOf('Mac') === 0 ? '⌘C' : 'Ctrl+C'));
+      };
+      if (!navigator.clipboard || !navigator.clipboard.writeText) { manual(); return; }
+      navigator.clipboard.writeText(text).then(
+        function () { flash(btn, 'copied'); },
+        manual
+      );
+    });
+  });
+
+  /* ---- theme (auto -> light -> dark) ----------------------------------- */
+  var themeBtn = document.getElementById('theme-toggle');
+  if (themeBtn) {
+    var KEY = 'ideation-run-report-theme';
+    var root = document.documentElement;
+    var LABEL = {
+      auto: 'Colour theme: follow system',
+      light: 'Colour theme: light',
+      dark: 'Colour theme: dark'
+    };
+    var apply = function (mode) {
+      if (mode === 'auto') delete root.dataset.theme;
+      else root.dataset.theme = mode;
+      themeBtn.dataset.mode = mode;
+      themeBtn.setAttribute('aria-label', LABEL[mode]);
+      themeBtn.title = LABEL[mode];
+      try {
+        if (mode === 'auto') localStorage.removeItem(KEY);
+        else localStorage.setItem(KEY, mode);
+      } catch (e) {}
+    };
+    apply(root.dataset.theme || 'auto');
+    themeBtn.addEventListener('click', function () {
+      var order = ['auto', 'light', 'dark'];
+      apply(order[(order.indexOf(root.dataset.theme || 'auto') + 1) % 3]);
+    });
+  }
+})();
+</script>
+  </body>
+</html>
