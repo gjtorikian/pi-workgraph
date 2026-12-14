@@ -4,10 +4,13 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   writeFileSync,
 } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { centralKey, resolveRepoRoot } from "../store.ts";
 
 export interface WorkflowWorkspace {
   repoPath: string;
@@ -26,8 +29,43 @@ function git(cwd: string, ...args: string[]): string {
   }).trim();
 }
 
+/** Git's common directory for the checkout at `cwd`, as a canonical path. */
+function commonDir(cwd: string): string {
+  const raw = git(cwd, "rev-parse", "--git-common-dir");
+  const path = isAbsolute(raw) ? raw : resolve(cwd, raw);
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+}
+
+/**
+ * The folder that holds the checkouts of all runs: `pi-workgraph/runs` in
+ * the state directory of the user (`XDG_STATE_HOME`, else `~/.local/state`).
+ *
+ * A checkout cannot be in Git's common directory. Jest and Vite ignore each
+ * file that has `.git` in its path, so the tests of the project do not run
+ * there. A checkout cannot be in the source checkout or in Pi's agent
+ * directory either: tools read `node_modules` and configuration files from
+ * the parent folders.
+ */
+export function runsRoot(
+  env: NodeJS.ProcessEnv = process.env,
+  home: string = homedir(),
+): string {
+  const state = env.XDG_STATE_HOME?.trim();
+  // The XDG specification ignores a path that is not absolute.
+  const base =
+    state && isAbsolute(state) ? state : join(home, ".local", "state");
+  return join(base, "pi-workgraph", "runs");
+}
+
 /** One retained branch per workflow, shared by every downstream role.
  * The manifest lives in Git's common directory, outside the tracked tree.
+ * It records where the checkout is: a folder for the repository in
+ * {@link runsRoot}. A manifest from an earlier version names a checkout in
+ * Git's common directory, and that run continues there.
  * No cleanup occurs automatically: failed runs and published PRs keep their work.
  */
 export function workflowWorkspace(
@@ -37,21 +75,20 @@ export function workflowWorkspace(
   create: boolean,
 ): WorkflowWorkspace {
   const root = git(repoPath, "rev-parse", "--show-toplevel");
-  const commonRaw = git(root, "rev-parse", "--git-common-dir");
-  const common = isAbsolute(commonRaw) ? commonRaw : resolve(root, commonRaw);
+  const common = commonDir(root);
   const key = createHash("sha256")
     .update(workflowRunId)
     .digest("hex")
     .slice(0, 20);
   const dir = join(common, "workgraph", "runs", key);
   const file = join(dir, "workspace.json");
-  const checkout = join(dir, "checkout");
   let workspace: WorkflowWorkspace;
   if (existsSync(file)) {
     workspace = JSON.parse(readFileSync(file, "utf8")) as WorkflowWorkspace;
     if (
       workspace.repoPath !== root ||
-      workspace.path !== checkout ||
+      typeof workspace.path !== "string" ||
+      !isAbsolute(workspace.path) ||
       !workspace.branch ||
       !workspace.baseRevision
     ) {
@@ -68,7 +105,14 @@ export function workflowWorkspace(
       issueId.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 60) || "issue";
     workspace = {
       repoPath: root,
-      path: checkout,
+      // The same key as the central store: all worktrees of one repository
+      // share one folder.
+      path: join(
+        runsRoot(),
+        centralKey(resolveRepoRoot(root)),
+        key,
+        "checkout",
+      ),
       branch: `workgraph/${label}-${key.slice(0, 8)}`,
       // Start from committed history; the source index and working files stay
       // in their original checkout and are never copied into this worktree.
@@ -79,11 +123,13 @@ export function workflowWorkspace(
     writeFileSync(tmp, `${JSON.stringify(workspace, null, 2)}\n`);
     renameSync(tmp, file);
   }
+  const checkout = workspace.path;
   if (!existsSync(checkout)) {
     if (!create)
       throw new Error(
         "workflow worktree is missing; refusing to review or publish the source checkout",
       );
+    mkdirSync(dirname(checkout), { recursive: true });
     git(
       root,
       "worktree",
@@ -92,6 +138,13 @@ export function workflowWorkspace(
       workspace.branch,
       checkout,
       workspace.baseRevision,
+    );
+  }
+  // The manifest names the checkout, so make sure that the checkout is a
+  // worktree of this repository before a role works in it.
+  if (commonDir(checkout) !== common) {
+    throw new Error(
+      "workflow worktree belongs to a different repository; refusing to continue",
     );
   }
   if (git(checkout, "symbolic-ref", "--short", "HEAD") !== workspace.branch) {

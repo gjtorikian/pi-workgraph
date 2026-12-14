@@ -1967,6 +1967,18 @@ revision or finalizer whose request names `workspace.path` runs in that
 directory without a worktree of its own, which is how a bridged reviewer
 judges an implementation done in the chat session's checkout.
 
+The checkout of that worktree is outside the repository, at
+`$XDG_STATE_HOME/pi-workgraph/runs/<repository>/<run>/checkout`. When
+`XDG_STATE_HOME` is not set, the root is `~/.local/state`. A manifest in
+Git's common directory (`.git/workgraph/runs/<run>/workspace.json`) records
+the path. The checkout is not in `.git/` because Jest and Vite ignore each
+file that has `.git` in its path, so the tests of the project do not run
+there. The checkout has no parent folder in common with the source
+checkout, so it does not use the `node_modules` of the source checkout: the
+implementer installs the dependencies in the worktree. A run that an
+earlier version started keeps its checkout in
+`.git/workgraph/runs/<run>/checkout`.
+
 The adapter never removes the workflow branch or worktree, so they
 accumulate, one per implementer run. List them with `git worktree list`;
 remove one with `git worktree remove <path>` and `git branch -D <branch>`.

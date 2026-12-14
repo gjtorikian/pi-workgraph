@@ -1,15 +1,48 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
-import { workflowWorkspace } from "../src/adapters/workspace.ts";
+import { runsRoot, workflowWorkspace } from "../src/adapters/workspace.ts";
+
+/** A repository with one commit: its top level, and a `git` that runs there. */
+function seededRepo(
+  dir = mkdtempSync(join(tmpdir(), "workgraph-workspace-")),
+): {
+  root: string;
+  git: (...args: string[]) => string;
+} {
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+  git("init", "-q");
+  git(
+    "-c",
+    "user.name=Test",
+    "-c",
+    "user.email=test@example.com",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "--allow-empty",
+    "-qm",
+    "test: seed repository",
+  );
+  return { root: git("rev-parse", "--show-toplevel"), git };
+}
+
+/** The key of a run in a folder name, as the workspace makes it. */
+function runKey(workflowRunId: string): string {
+  return createHash("sha256").update(workflowRunId).digest("hex").slice(0, 20);
+}
 
 describe("retained workflow workspace", () => {
   it("shares uncommitted changes across roles and never changes the source checkout", () => {
@@ -118,5 +151,159 @@ describe("retained workflow workspace", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  // Earlier versions put the checkout in Git's common directory, next to the
+  // manifest. A run that started there must continue there.
+  it("continues a run whose checkout is in Git's common directory", () => {
+    const { root, git } = seededRepo();
+    try {
+      const key = runKey("run/old");
+      const folder = join(root, ".git", "workgraph", "runs", key);
+      const checkout = join(folder, "checkout");
+      const old = {
+        repoPath: root,
+        path: checkout,
+        branch: `workgraph/ISSUE-3-${key.slice(0, 8)}`,
+        baseRevision: git("rev-parse", "HEAD"),
+      };
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, "workspace.json"), JSON.stringify(old));
+      git("worktree", "add", "-q", "-b", old.branch, checkout, old.baseRevision);
+      writeFileSync(join(checkout, "implementation.txt"), "work in progress");
+
+      expect(workflowWorkspace(root, "run/old", "ISSUE-3", false)).toEqual(old);
+      expect(workflowWorkspace(root, "run/old", "ISSUE-3", true)).toEqual(old);
+      expect(readFileSync(join(checkout, "implementation.txt"), "utf8")).toBe(
+        "work in progress",
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // Jest and Vite ignore each file that has `.git` in its path. A check that
+  // ran `npm test` in a checkout below `.git/` found no tests.
+  it("puts a new checkout outside the repository, with no `.git` in its path", () => {
+    const { root, git } = seededRepo();
+    try {
+      const workspace = workflowWorkspace(root, "run/new", "ISSUE-4", true);
+      expect(workspace.path.split(sep)).not.toContain(".git");
+      expect(workspace.path.startsWith(runsRoot() + sep)).toBe(true);
+      expect(relative(root, workspace.path).startsWith("..")).toBe(true);
+      expect(basename(workspace.path)).toBe("checkout");
+
+      // The manifest stays in the repository and names the checkout.
+      const manifest = join(
+        root,
+        ".git",
+        "workgraph",
+        "runs",
+        runKey("run/new"),
+        "workspace.json",
+      );
+      expect(JSON.parse(readFileSync(manifest, "utf8"))).toEqual(workspace);
+      expect(existsSync(join(dirname(manifest), "checkout"))).toBe(false);
+
+      // Git has the checkout as a worktree of this repository.
+      expect(git("worktree", "list", "--porcelain")).toContain(
+        `worktree ${realpathSync(workspace.path)}\n`,
+      );
+      expect(workflowWorkspace(root, "run/new", "ISSUE-4", false)).toEqual(
+        workspace,
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("gives each repository its own folder, also when two have the same name", () => {
+    const parents = [0, 1].map(() =>
+      mkdtempSync(join(tmpdir(), "workgraph-workspace-")),
+    );
+    try {
+      const [one, two] = parents.map((parent) => {
+        const dir = join(parent, "app");
+        mkdirSync(dir);
+        const { root } = seededRepo(dir);
+        return workflowWorkspace(root, "run/same", "ISSUE-5", true);
+      });
+      expect(one!.path).not.toBe(two!.path);
+      for (const workspace of [one!, two!]) {
+        // <runs root>/<repository>/<run>/checkout
+        const repository = dirname(dirname(workspace.path));
+        expect(dirname(repository)).toBe(runsRoot());
+        expect(basename(repository)).toMatch(/^app-[0-9a-f]{12}$/);
+      }
+    } finally {
+      for (const parent of parents)
+        rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a manifest whose checkout belongs to a different repository", () => {
+    const ours = seededRepo();
+    const theirs = seededRepo();
+    try {
+      const other = workflowWorkspace(theirs.root, "run/x", "ISSUE-6", true);
+      const folder = join(
+        ours.root,
+        ".git",
+        "workgraph",
+        "runs",
+        runKey("run/x"),
+      );
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(
+        join(folder, "workspace.json"),
+        JSON.stringify({ ...other, repoPath: ours.root }),
+      );
+      expect(() =>
+        workflowWorkspace(ours.root, "run/x", "ISSUE-6", false),
+      ).toThrow("different repository");
+    } finally {
+      rmSync(ours.root, { recursive: true, force: true });
+      rmSync(theirs.root, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a manifest whose checkout path is not absolute", () => {
+    const { root, git } = seededRepo();
+    try {
+      const folder = join(root, ".git", "workgraph", "runs", runKey("run/y"));
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(
+        join(folder, "workspace.json"),
+        JSON.stringify({
+          repoPath: root,
+          path: "checkout",
+          branch: "workgraph/ISSUE-7",
+          baseRevision: git("rev-parse", "HEAD"),
+        }),
+      );
+      expect(() => workflowWorkspace(root, "run/y", "ISSUE-7", true)).toThrow(
+        "does not match this repository",
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the folder for run checkouts", () => {
+  const home = join(sep, "home", "dev");
+  const fallback = join(home, ".local", "state", "pi-workgraph", "runs");
+
+  it("is in the state directory of the user", () => {
+    const state = join(sep, "var", "state");
+    expect(runsRoot({ XDG_STATE_HOME: state }, home)).toBe(
+      join(state, "pi-workgraph", "runs"),
+    );
+    expect(runsRoot({}, home)).toBe(fallback);
+    expect(runsRoot({ XDG_STATE_HOME: "  " }, home)).toBe(fallback);
+  });
+
+  it("ignores a state directory that is not an absolute path", () => {
+    expect(runsRoot({ XDG_STATE_HOME: "state" }, home)).toBe(fallback);
   });
 });
