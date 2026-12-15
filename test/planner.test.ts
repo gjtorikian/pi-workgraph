@@ -32,8 +32,12 @@ import {
 } from "../src/lifecycle.ts";
 import {
   MAX_RENDER_CHARS,
+  MAX_STEP_CHARS,
   MAX_STEPS,
   MAX_SUMMARY_CHARS,
+  MAX_TARGETS,
+  latestPlan,
+  recordPlan,
   parsePlan,
   PlanError,
   planSummary,
@@ -190,6 +194,54 @@ describe("plan validation and rendering", () => {
 
     const parsed = parsePlan({ steps: [{ description: "do the thing" }] });
     expect(parsed.steps).toHaveLength(1);
+  });
+
+  it("keeps detailed instructions intact through storage, approval and dispatch", async () => {
+    const graph = makeScratchGraph({ prefix: "fullplan" });
+    try {
+      const id = graph.createIssue("Detailed fixtures");
+      const plan = parsePlan({
+        summary: "Reproduce the failure. ".repeat(30),
+        acceptanceCriteria: "Keep all cases. ".repeat(35),
+        steps: Array.from({ length: 9 }, (_, i) => ({
+          description: "Test input ".repeat(225) + "fixture-" + i,
+          targets: ["test/fixture.ts"],
+          rationale: "Why it matters. ".repeat(34),
+        })),
+        risks: ["Check the version. ".repeat(25) + "Final caveat."],
+      });
+      expect(planSummary(plan).length).toBeLessThanOrEqual(MAX_SUMMARY_CHARS + TRUNCATION_MARKER.length);
+      await recordPlan(graph.dir, id, plan, {});
+      const saved = await latestPlan(graph.dir, id);
+      expect(saved).toEqual(plan);
+      const body = renderPlan(saved!);
+      expect(body).toBe(renderPlan(plan));
+      expect(body).not.toContain(TRUNCATION_MARKER);
+      expect(body).toContain("fixture-8");
+      expect(body).toContain("Final caveat.");
+    } finally {
+      graph.cleanup();
+    }
+  });
+
+  it("counts headings and separators in the complete prompt budget", () => {
+    const overhead = renderPlan({ steps: [{ description: "x" }] }).length - 1;
+    const description = "x".repeat(MAX_RENDER_CHARS - overhead);
+    const exact = parsePlan({ steps: [{ description }] });
+    expect(renderPlan(exact)).toHaveLength(MAX_RENDER_CHARS);
+    expect(renderPlan(exact).endsWith(description)).toBe(true);
+    expect(() => parsePlan({ steps: [{ description: description + "y" }] }))
+      .toThrow(/shorten the complete plan/);
+  });
+
+  it("rejects a plan that would silently fold steps, risks or file targets", () => {
+    const step = { description: "x" };
+    expect(() => parsePlan({ steps: Array(MAX_STEPS + 1).fill(step) })).toThrow(/steps/);
+    expect(() => parsePlan({ steps: [step], risks: Array(MAX_STEPS + 1).fill("risk") }))
+      .toThrow(/risks/);
+    for (const targets of [Array(MAX_TARGETS + 1).fill("path"), ["x".repeat(MAX_STEP_CHARS + 1)]]) {
+      expect(() => parsePlan({ steps: [{ ...step, targets }] })).toThrow(/targets/);
+    }
   });
 
   it("planSummary is capped and leads with the step count", () => {

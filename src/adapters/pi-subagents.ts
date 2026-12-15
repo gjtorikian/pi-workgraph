@@ -46,6 +46,7 @@ import type {
   SubagentsRoleRoutes,
   WorkgraphConfig,
 } from "../config.ts";
+import { MAX_RENDER_CHARS, MAX_STEPS, MAX_TARGETS } from "../plan.ts";
 import { tierFor } from "../tiers.ts";
 import {
   CH,
@@ -623,6 +624,7 @@ export function buildSubagentTask(msg: ReviewRequest): string {
     lines.push(
       "",
       "Produce a concrete implementation plan as structured output matching the provided schema. Do not modify product code.",
+      `Keep the plan concise. Include exact constraints, fixtures and checks. Refer to files for longer examples. The full plan must fit ${MAX_RENDER_CHARS} characters, with at most ${MAX_STEPS} steps and ${MAX_TARGETS} file targets per step.`,
       "In each step's targets, list the repository-relative file paths the step expects to change (a directory covers everything under it). Once the plan is approved, a change to a file outside those paths is flagged as out of scope; test files, and a lockfile beside a changed manifest, are exempt.",
     );
   }

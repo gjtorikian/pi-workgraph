@@ -18,10 +18,9 @@
  * lands in `workgraph_plan_summary`, riding the same `setMetadata` call as
  * the phase transition.
  *
- * SIZE CAPS: steps are capped and strings truncated with a marker before
- * serialization, so a planner returning a huge plan can never produce an
- * unwritable comment — and `renderPlan` caps again independently, because
- * what goes into a prompt is bounded by context, not by comment size.
+ * The Inbox summary is short. The approved steps must survive storage and
+ * dispatch intact. Budget the complete plan before accepting it so that a
+ * long individual step cannot lose a fixture, command or constraint.
  *
  * TWO AUDIENCES: `renderPlan` is what an implementer receives;
  * `renderPlanForReview` is what a human approving the plan reads — the same
@@ -50,7 +49,7 @@ export const PLAN_PREFIX = "workgraph-plan";
 /** Cap on steps persisted per plan (the rest fold into a count). */
 export const MAX_STEPS = 50;
 
-/** Cap on a single description/rationale/risk string before truncation. */
+/** Limit for a target label and compact critique text. */
 export const MAX_STEP_CHARS = 400;
 
 /** Cap on `targets` entries kept per step. */
@@ -63,7 +62,7 @@ export const TRUNCATION_MARKER = "…[truncated]";
 export const MAX_SUMMARY_CHARS = 160;
 
 /** Cap on the rendered plan text handed to an executor. */
-export const MAX_RENDER_CHARS = 8000;
+export const MAX_RENDER_CHARS = 48_000;
 
 /**
  * Cap on the plan text rendered for a human reviewer. Larger than the prompt
@@ -99,6 +98,19 @@ export function parsePlan(raw: unknown): PlanT {
     if (raw.steps.length === 0) {
       throw new PlanError("plan carries no steps");
     }
+    if (raw.steps.length > MAX_STEPS || (raw.risks?.length ?? 0) > MAX_STEPS) {
+      throw new PlanError(`shorten the plan to at most ${MAX_STEPS} steps and ${MAX_STEPS} risks`);
+    }
+    for (const { targets = [] } of raw.steps) {
+      if (targets.length > MAX_TARGETS || targets.some((t) => t.length > MAX_STEP_CHARS)) {
+        throw new PlanError(
+          `use at most ${MAX_TARGETS} file targets per step, each at most ${MAX_STEP_CHARS} characters`,
+        );
+      }
+    }
+    if (planLines(raw).join("\n").length > MAX_RENDER_CHARS) {
+      throw new PlanError(`shorten the complete plan to ${MAX_RENDER_CHARS} characters before implementation`);
+    }
     return raw;
   }
   const detail = [...Value.Errors(Plan, raw)]
@@ -115,7 +127,7 @@ function truncate(text: string, max: number): string {
 
 function capStep(step: PlanStepT): PlanStepT {
   return {
-    description: truncate(step.description, MAX_STEP_CHARS),
+    description: truncate(step.description, MAX_RENDER_CHARS),
     ...(step.targets !== undefined
       ? {
           targets: step.targets
@@ -124,7 +136,7 @@ function capStep(step: PlanStepT): PlanStepT {
         }
       : {}),
     ...(step.rationale !== undefined
-      ? { rationale: truncate(step.rationale, MAX_STEP_CHARS) }
+      ? { rationale: truncate(step.rationale, MAX_RENDER_CHARS) }
       : {}),
   };
 }
@@ -154,10 +166,8 @@ export function planSummary(plan: PlanT): string {
 /**
  * Render a plan as the prompt-ready text attached to downstream
  * `run:request`s. Numbered so the implementer can report progress against
- * step numbers, and hard-capped at {@link MAX_RENDER_CHARS} — a plan that
- * would blow an executor's context is truncated with a marker rather than
- * silently dropped, because a partial plan is still worth more to the
- * implementer than none.
+ * step numbers. New plans must fit before the coordinator accepts them.
+ * Keep the final bound for imported and legacy records.
  *
  * Risks are rendered LAST and labelled advisory: they are the planner's open
  * questions, not instructions, and an implementer that treats them as work
@@ -212,7 +222,7 @@ function planLines(plan: PlanT, notes?: ReviewNotes): string[] {
   if (plan.risks && plan.risks.length > 0) {
     lines.push("", "Open questions from the planner (advisory — not work items):");
     for (const risk of plan.risks.slice(0, MAX_STEPS)) {
-      lines.push(`- ${truncate(risk, MAX_STEP_CHARS)}`);
+      lines.push(`- ${truncate(risk, MAX_RENDER_CHARS)}`);
     }
   }
   return lines;
@@ -278,17 +288,17 @@ export async function recordPlan(
   const payload = {
     ...details,
     summary: planSummary(plan),
-    ...(plan.summary !== undefined ? { description: truncate(plan.summary, MAX_STEP_CHARS) } : {}),
+    ...(plan.summary !== undefined ? { description: truncate(plan.summary, MAX_RENDER_CHARS) } : {}),
     steps: capped.slice(0, MAX_STEPS),
     ...(folded > 0 ? { foldedSteps: folded } : {}),
     ...(plan.acceptanceCriteria !== undefined
-      ? { acceptanceCriteria: truncate(plan.acceptanceCriteria, MAX_STEP_CHARS) }
+      ? { acceptanceCriteria: truncate(plan.acceptanceCriteria, MAX_RENDER_CHARS) }
       : {}),
     ...(plan.risks !== undefined
       ? {
           risks: plan.risks
             .slice(0, MAX_STEPS)
-            .map((r) => truncate(r, MAX_STEP_CHARS)),
+            .map((r) => truncate(r, MAX_RENDER_CHARS)),
         }
       : {}),
   };

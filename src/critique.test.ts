@@ -108,7 +108,7 @@ function numberedPlan(count: number): PlanT {
 
 /** Forty steps of 300 characters: about 12,000 rendered, past both render caps. */
 const LONG_PLAN: PlanT = {
-  steps: Array.from({ length: 40 }, (_, i) => ({ description: `step ${i + 1} ` + "y".repeat(300) })),
+  steps: Array.from({ length: 40 }, (_, i) => ({ description: `step ${i + 1} ` + "y".repeat(Math.ceil(MAX_REVIEW_RENDER_CHARS / 40)) })),
 };
 
 function gaps(count: number): PlanGapT[] {
@@ -623,9 +623,9 @@ describe("renderPlanForReview (the human's view)", () => {
   });
 
   it("has room for a full critique on a plan that already fills the prompt cap", () => {
-    // 26 steps of ~300 characters render just under MAX_RENDER_CHARS.
+    // Allow space for the numbered prefixes so the plan just fits the prompt.
     const plan: PlanT = {
-      steps: Array.from({ length: 26 }, () => ({ description: "y".repeat(296) })),
+      steps: Array.from({ length: 26 }, () => ({ description: "y".repeat(Math.floor((MAX_RENDER_CHARS - 240) / 26)) })),
     };
     const base = renderPlan(plan);
     expect(base.endsWith(TRUNCATION_MARKER)).toBe(false);

@@ -182,6 +182,12 @@ ready ──claim (planner)──► planning ──plan recorded──► plan_
   `workgraph_plan_summary`, and the implementer receives the rendered
   steps. A planner's refined acceptance criteria never overwrite the
   approved ones.
+- Long steps stay intact through approval and dispatch. A new plan must fit
+  48,000 characters after formatting, with at most 50 steps, 50 risks and
+  20 targets per step. A target can contain up to 400 characters. If the
+  plan exceeds those limits, Workgraph asks for a shorter plan before
+  implementation. Older records may still contain an ellipsis and
+  `[truncated]`. The original planner output can help recover missing text.
 - Approval is a metadata flag (`workgraph_plan_approved`) the claim path
   honors; re-approving an escalated issue clears it, so escalated planned
   work plans afresh. Rejection stores `workgraph_plan_feedback`, which the
