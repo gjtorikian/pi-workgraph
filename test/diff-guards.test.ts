@@ -1392,6 +1392,41 @@ describe("scope, against an approved plan", () => {
 });
 
 describe("the base tree's check result", () => {
+  it("rechecks a failed base on a new claim after the host toolchain is repaired", async () => {
+    const marks = outside();
+    const sdk = marks.file("sdk");
+    const check = `test -f "${sdk}" || exit 155; ${RUN_TESTS}`;
+    const rig = setUp("dgrepair", { check });
+    rig.executor({
+      roles: ["implementer", "reviewer", "revision"],
+      roleScripts: {
+        implementer: { provenance: IMPL_PROV, onRequest: () => honestWork(rig.repo) },
+        reviewer: { provenance: REV_PROV, verdict: CLEAN_VERDICT },
+      },
+    });
+    try {
+      await drive(rig);
+      expect(rig.repo.showIssue(rig.id).status).toBe("blocked");
+      expect(await payloads(rig, BASE_RECEIPT_MARKER)).toMatchObject([
+        { passed: false, exitCode: 155 },
+      ]);
+
+      // The Git trees, setup and check are identical across the two claims.
+      writeFileSync(sdk, "available");
+      await rig.tool("workgraph_approve", { id: rig.id });
+      await drive(rig);
+      expect(rig.repo.showIssue(rig.id).status).toBe("closed");
+      const base = await payloads(rig, BASE_RECEIPT_MARKER);
+      expect(base).toMatchObject([{ passed: false }, { passed: true }]);
+      expect(base[0]!.tree).toBe(base[1]!.tree);
+      expect(base[0]!.workflowRunId).not.toBe(base[1]!.workflowRunId);
+      expect((await gateRecords(rig, "unproven-tests")).map((r) => r.result)).toEqual(["pass"]);
+    } finally {
+      await rig.cleanup();
+      marks.cleanup();
+    }
+  }, 60_000);
+
   it("base passes, change fails: a revision as before, and the base is checked once per tree", async () => {
     const marks = outside();
     // Green without impl.txt (the base), red with it; counts its base runs.

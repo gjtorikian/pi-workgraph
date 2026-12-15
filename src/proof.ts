@@ -777,9 +777,9 @@ export async function recordBaseReceipt(
 
 /**
  * The newest recorded result of one command on one base tree, prepared by
- * one setup command (`undefined`: none), whichever run recorded it. Unlike
- * {@link receiptFor} this is not scoped to a run: a base tree is the same
- * content for every claim of the issue, so one result serves them all.
+ * one setup command (`undefined`: none), whichever run recorded it. The
+ * coordinator can reuse a pass across claims. A fresh claim retries a
+ * failure because a host dependency may have been fixed in the meantime.
  */
 export async function baseReceiptFor(
   cwd: string,

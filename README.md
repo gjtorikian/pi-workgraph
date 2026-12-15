@@ -1050,14 +1050,17 @@ plan at the plan gate. Reviewed work, a plan accepted under `planApproval:
 "auto"`, and a plan that names no file path all record `not-applicable`.
 A recorded plan keeps at most 20 targets per step.
 
-**A red base.** When the check fails on the result, the coordinator runs
-it on the base tree as well, once per tree and command. If the base fails
-too, no revision could fix it: the issue escalates with `the check already
-fails on the base tree`, and no revision is requested. With no
-`check.setup`, a check that needs installed dependencies fails on every
-base this way; the escalation says so. Check results on a base tree are
-kept as `workgraph-proof base-receipt` comments, apart from the receipts a
-close rests on.
+**A red base.** When the check fails on the result, the coordinator checks
+the base tree too. If both fail, the issue escalates with `the check already
+fails on the base tree`. Inspect the base log before requesting a revision.
+A fresh worktree may need dependencies installed by `check.setup`, or the
+work host may be missing a required SDK.
+
+After fixing the environment, resume the issue. The new run retries a
+failed base check when it needs the comparison. A restart of the same run
+can reuse its failure. Passing results remain reusable for the same tree,
+command and setup. The issue keeps each result in a
+`workgraph-proof base-receipt` comment.
 
 **Work that changed no file.** Some work is done outside the repository:
 a review posted on a pull request, for one. Its result tree is the base

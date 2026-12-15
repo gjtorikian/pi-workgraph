@@ -1773,8 +1773,13 @@ export function registerCoordinator(
     if (tree === undefined) return undefined;
     const setupDigest = setupDigestOf(run);
     const key = baseReceiptKey(tree, spec, setupDigest);
+    // An operator can repair a missing SDK or other host dependency before
+    // resuming. A failure is stable only within the claim that recorded it.
+    // Apply the same rule to the session cache and the persisted trail.
+    const reusable = (receipt: BaseReceipt) =>
+      receipt.passed || receipt.workflowRunId === run.workflowRunId;
     const cached = baseReceipts.get(key);
-    if (cached) return cached;
+    if (cached && reusable(cached)) return cached;
     let recorded: BaseReceipt | undefined;
     try {
       recorded = await baseReceiptFor(
@@ -1787,7 +1792,8 @@ export function registerCoordinator(
     } catch {
       return undefined; // an unreadable trail is "not known", not a failure
     }
-    if (recorded) baseReceipts.set(key, recorded);
+    if (!recorded || !reusable(recorded)) return undefined;
+    baseReceipts.set(key, recorded);
     return recorded;
   }
 
