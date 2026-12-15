@@ -3899,6 +3899,13 @@ export function registerCoordinator(
     return false;
   }
 
+  // A follow-up has its own lease for cancellation and fencing, but may
+  // still be editing the first run's checkout. Keep both kinds of decision
+  // on that checkout so the next verifier sees the same files.
+  function retainedWorkspaceId(run: CoordinatorRun): string {
+    return sourceWorkspace(run.issue.metadata).sourceWorkflowRunId ?? run.workflowRunId;
+  }
+
   /** Park an explicit question without sending unfinished work for review. */
   async function requestDecision(
     run: CoordinatorRun,
@@ -3928,7 +3935,7 @@ export function registerCoordinator(
         workgraph_decision_id: completion.executionId,
         workgraph_decision_question: completion.decisionQuestion!,
         workgraph_decision_requested_at: new Date(nowFn()).toISOString(),
-        workgraph_workspace_run_id: run.workflowRunId,
+        workgraph_workspace_run_id: retainedWorkspaceId(run),
         workgraph_halt_unconfirmed: !stopped,
         // An executor's question is never a guard question, whatever it
         // says: only the core names a gate here (requestGuardDecision).
@@ -3977,7 +3984,7 @@ export function registerCoordinator(
         workgraph_decision_id: decisionId,
         [WORKGRAPH_DECISION_QUESTION_KEY]: question,
         workgraph_decision_requested_at: new Date(nowFn()).toISOString(),
-        workgraph_workspace_run_id: run.workflowRunId,
+        workgraph_workspace_run_id: retainedWorkspaceId(run),
         workgraph_halt_unconfirmed: false,
         [WORKGRAPH_DECISION_GATE_KEY]: gates.join(","),
         [WORKGRAPH_LAST_VERDICT_KEY]: summary,

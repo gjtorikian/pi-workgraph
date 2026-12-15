@@ -1029,6 +1029,9 @@ describe("each detection gets one revision round, then a human decision", () => 
         ...(detection.check ? { check: detection.check } : {}),
         ...(detection.planned ? { workflowClass: "planned" as const } : {}),
       });
+      if (detection.planned) {
+        rig.repo.op(["update", rig.id, "--set-metadata", "workgraph_workspace_run_id=run/retained"]);
+      }
       const fake = rig.executor({
         roles: ["planner", "implementer", "reviewer", "revision"],
         roleScripts: {
@@ -1082,6 +1085,9 @@ describe("each detection gets one revision round, then a human decision", () => 
         expect(question).toContain(detection.gate);
         expect(question).toContain(detection.file);
         expect(question.endsWith(QUESTION_END)).toBe(true);
+        expect(metadata.workgraph_workspace_run_id).toBe(
+          detection.planned ? "run/retained" : revision.workflowRunId,
+        );
         const needed = await audits(rig, "decision-needed");
         expect(needed).toHaveLength(1);
         expect(needed[0]).toMatchObject({ question, gates: [detection.gate] });
@@ -1250,6 +1256,33 @@ describe("the round and the decision", () => {
       expect(metadata.workgraph_decision_pending).toBe(true);
       expect(metadata[WORKGRAPH_DECISION_GATE_KEY]).toBe("weakened-tests");
       expect(await audits(rig, "decision-needed")).toHaveLength(2);
+    } finally {
+      await rig.cleanup();
+    }
+  }, 60_000);
+
+  it("keeps the original checkout when a follow-up worker asks a decision", async () => {
+    const rig = setUp("dgfollow");
+    rig.repo.op(["update", rig.id, "--set-metadata", "workgraph_workspace_run_id=run/retained"]);
+    const fake = rig.executor({
+      roles: ["implementer", "reviewer"],
+      roleScripts: {
+        implementer: { provenance: IMPL_PROV, outcome: "blocked", decisionQuestion: "Which fixture?" },
+        reviewer: { provenance: REV_PROV, verdict: CLEAN_VERDICT },
+      },
+    });
+    try {
+      await drive(rig);
+      const first = fake.requests[0]!;
+      expect(first.workspace.sourceWorkflowRunId).toBe("run/retained");
+      expect(metadataOf(rig).workgraph_workspace_run_id).toBe("run/retained");
+      await rig.tool("workgraph_answer_decision", { id: rig.id, answer: "Keep both" });
+      await rig.tool("workgraph_approve", { id: rig.id });
+      await drive(rig);
+      const next = fake.requests[1]!;
+      expect(next.workflowRunId).not.toBe(first.workflowRunId);
+      expect(next.workspace.sourceWorkflowRunId).toBe("run/retained");
+      expect(metadataOf(rig).workgraph_workspace_run_id).toBe("run/retained");
     } finally {
       await rig.cleanup();
     }
