@@ -935,6 +935,22 @@ export function registerCoordinator(
     run.gateResults = { ...run.gateResults, [gate]: result };
   }
 
+  // A host can reserve publication for a separate human command. Carry
+  // the boundary to every executor without rewriting the operator's issue.
+  function manualDelivery(run: CoordinatorRun): boolean {
+    return run.issue.metadata?.workgraph_delivery === "manual";
+  }
+
+  function requestDescription(run: CoordinatorRun): { description?: string } {
+    const description = run.issue.description;
+    if (!manualDelivery(run)) {
+      return description === undefined ? {} : { description };
+    }
+    const boundary =
+      "Work locally. Stop after implementation, checks and independent review. Do not push, open or update a pull request, merge, approve, or post messages. The operator handles delivery separately, even if the task mentions publication.";
+    return { description: [description, boundary].filter(Boolean).join("\n\n") };
+  }
+
   /**
    * The `workspace` block of every run request, in one place so the six
    * request sites cannot drift. `path` appears once the implementer
@@ -3341,9 +3357,7 @@ export function registerCoordinator(
         title: run.issue.title,
         workflowClass: effectiveWorkflowClass(run.issue),
         riskTier: run.bar.riskTier,
-        ...(run.issue.description !== undefined
-          ? { description: run.issue.description }
-          : {}),
+        ...requestDescription(run),
         ...(run.bar.criteria !== undefined
           ? { acceptanceCriteria: run.bar.criteria }
           : {}),
@@ -3545,9 +3559,7 @@ export function registerCoordinator(
         title: run.issue.title,
         workflowClass: effectiveWorkflowClass(run.issue),
         riskTier: run.bar.riskTier,
-        ...(run.issue.description !== undefined
-          ? { description: run.issue.description }
-          : {}),
+        ...requestDescription(run),
         ...(run.bar.criteria !== undefined
           ? { acceptanceCriteria: run.bar.criteria }
           : {}),
@@ -4267,9 +4279,7 @@ export function registerCoordinator(
         title: run.issue.title,
         workflowClass: effectiveWorkflowClass(run.issue),
         riskTier: run.bar.riskTier,
-        ...(run.issue.description !== undefined
-          ? { description: run.issue.description }
-          : {}),
+        ...requestDescription(run),
         ...(acceptanceCriteria !== undefined ? { acceptanceCriteria } : {}),
       },
       workflowRunId: run.workflowRunId,
@@ -4475,9 +4485,7 @@ export function registerCoordinator(
         title: run.issue.title,
         workflowClass: effectiveWorkflowClass(run.issue),
         riskTier: run.bar.riskTier,
-        ...(run.issue.description !== undefined
-          ? { description: run.issue.description }
-          : {}),
+        ...requestDescription(run),
         ...(run.bar.criteria !== undefined
           ? { acceptanceCriteria: run.bar.criteria }
           : {}),
@@ -4610,7 +4618,7 @@ export function registerCoordinator(
   ): Promise<boolean> {
     const config = heldConfig();
     const task = config.finalization;
-    if (!task) return true;
+    if (!task || manualDelivery(run)) return true;
     const box = state.inboxes.get(run.workflowRunId);
     if (!box || box.closed) return false;
     const offers = await discoverExecutors(pi.events, {
@@ -5058,7 +5066,7 @@ export function registerCoordinator(
   async function launchOutcomeInner(run: CoordinatorRun): Promise<void> {
     const config = heldConfig();
     const task = config.outcome;
-    if (!task) return;
+    if (!task || manualDelivery(run)) return;
     const cwd = run.cwd;
     const issueId = run.lease.issueId;
     const target = {
@@ -5663,9 +5671,7 @@ export function registerCoordinator(
           title: run.issue.title,
           workflowClass: effectiveWorkflowClass(run.issue),
           riskTier: run.bar.riskTier,
-          ...(run.issue.description !== undefined
-            ? { description: run.issue.description }
-            : {}),
+          ...requestDescription(run),
           ...(run.bar.criteria !== undefined
             ? { acceptanceCriteria: run.bar.criteria }
             : {}),
@@ -6577,9 +6583,7 @@ export function registerCoordinator(
         title: run.issue.title,
         workflowClass: effectiveWorkflowClass(run.issue),
         riskTier: run.bar.riskTier,
-        ...(run.issue.description !== undefined
-          ? { description: run.issue.description }
-          : {}),
+        ...requestDescription(run),
         ...(run.bar.criteria !== undefined
           ? { acceptanceCriteria: run.bar.criteria }
           : {}),

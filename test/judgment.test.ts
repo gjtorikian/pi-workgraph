@@ -1166,6 +1166,42 @@ describe("executor failure diagnostics", () => {
 });
 
 describe("caller-defined finalization", () => {
+  it("reserves delivery for the operator even with a configured publisher", async () => {
+    const { mock, coordinator } = makeHarness({
+      finalization: { instructions: "Publish the result" },
+      outcome: { instructions: "Notify others" },
+    });
+    const graph = makeScratchGraph({ prefix: "manual" });
+    const id = graph.createIssue("Fix the test");
+    approve(graph, id);
+    graph.op(["update", id, "--set-metadata", "workgraph_delivery=manual"]);
+    const fake = installFakeExecutor(mock.events, {
+      roles: ["implementer", "reviewer", "finalizer"],
+      roleScripts: {
+        implementer: { provenance: IMPL_PROV },
+        reviewer: {
+          provenance: { ...REV_PROV, provider: IMPL_PROV.provider },
+          verdict: CLEAN_VERDICT,
+        },
+      },
+    });
+    const ectx = makeEventContext(graph.dir);
+    try {
+      await settle(mock, ectx.ctx);
+      await mock.flushEvents();
+      expect(graph.showIssue(id).status).toBe("closed");
+      expect(fake.requests.map((r) => r.role)).toEqual(["implementer", "reviewer"]);
+      for (const r of fake.requests) {
+        expect(r.issue.description).toContain("Do not push");
+      }
+      expect(graph.showIssue(id).description ?? "").not.toContain("Do not push");
+    } finally {
+      fake.uninstall();
+      await coordinator.teardown(ectx.ctx);
+      graph.cleanup();
+    }
+  }, 60_000);
+
   it.each([
     {
       workflow: "reviewed" as const,

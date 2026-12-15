@@ -1939,6 +1939,14 @@ in about half a minute.
 
 ### Caller-defined finalization
 
+A host that reserves delivery for a human can set issue metadata
+`workgraph_delivery=manual` before dispatch. In that mode the coordinator
+instructs executors to work locally, retains the normal planning, check and
+review rules, and skips both configured finalization and the background
+outcome step. The host can use the accepted tree and proof stamp for a
+separate, explicit delivery command. Issues without this marker keep the
+configured behavior.
+
 Set `WORKGRAPH_FINALIZATION` to JSON containing `instructions` and an optional
 `timeoutMs` (default 3600000). After verification, the coordinator dispatches a
 `finalizer` role with those instructions and a structured result schema. It closes
