@@ -947,7 +947,7 @@ export function registerCoordinator(
       return description === undefined ? {} : { description };
     }
     const boundary =
-      "Work locally. Stop after implementation, checks and independent review. Do not push, open or update a pull request, merge, approve, or post messages. The operator handles delivery separately, even if the task mentions publication.";
+      "Work locally. Stop after implementation, checks and independent review. Do not push, open or update a pull request, merge, approve, or post messages. The host handles an explicit push request after verification. Finish the local work without asking who should push or requesting a second delivery decision.";
     return { description: [description, boundary].filter(Boolean).join("\n\n") };
   }
 
