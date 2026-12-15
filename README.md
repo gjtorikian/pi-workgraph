@@ -1925,6 +1925,10 @@ transport adapter — see the
 
 ## Development
 
+For work that spans Pi, the daemon, the terminal and Rex, see the
+[Workgraph repository guide](https://github.com/gjtorikian/workg/blob/main/docs/daily-use.md#where-to-make-changes).
+It covers component ownership, checks and how to give a new agent context.
+
 ```bash
 npm ci
 npm run typecheck
