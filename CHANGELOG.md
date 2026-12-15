@@ -1,3 +1,24 @@
+## [0.5.0](https://github.com/gjtorikian/pi-workgraph/compare/v0.4.0...v0.5.0) (2026-12-14)
+
+### Features
+
+* Expose plan review and child activity ([bfde518](https://github.com/gjtorikian/pi-workgraph/commit/bfde5181349bdfcd2a258460fda6ccbe842270ae))
+
+### Bug Fixes
+
+* **workspace:** Move run checkouts out of .git ([37b2cb3](https://github.com/gjtorikian/pi-workgraph/commit/37b2cb39178c3c3203d7f3dd481cfee97d74b45b))
+* **subagents:** Read interview request questions ([c306003](https://github.com/gjtorikian/pi-workgraph/commit/c30600309856c04499494d92286d68c304bd4b3c))
+* **check:** Use the base result for unchanged work ([de57c26](https://github.com/gjtorikian/pi-workgraph/commit/de57c263116a9a11e17d0962f73307bcc3e7cb94))
+
+### Documentation
+
+* Preserve the workflow diagram and proof-of-success design ([268cb6b](https://github.com/gjtorikian/pi-workgraph/commit/268cb6bbe9c10d879dc154306755fc77d35be397))
+
+### Miscellaneous Chores
+
+* Do not sign the commits of test repositories ([046e9fb](https://github.com/gjtorikian/pi-workgraph/commit/046e9fbe748b3279d67aeaec8e77cf7768593c20))
+
+
 ## [0.4.0](https://github.com/gjtorikian/pi-workgraph/compare/v0.3.1...v0.4.0) (2026-12-03)
 
 ### ⚠ BREAKING CHANGES
