@@ -2,10 +2,12 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   realpathSync,
   renameSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -66,7 +68,8 @@ export function runsRoot(
  * It records where the checkout is: a folder for the repository in
  * {@link runsRoot}. A manifest from an earlier version names a checkout in
  * Git's common directory, and that run continues there.
- * No cleanup occurs automatically: failed runs and published PRs keep their work.
+ * An active workgraphd host can retire a clean checkout after a confirmed
+ * merge. Only an implementer may reattach its exact retained branch.
  */
 export function workflowWorkspace(
   repoPath: string,
@@ -82,6 +85,11 @@ export function workflowWorkspace(
     .slice(0, 20);
   const dir = join(common, "workgraph", "runs", key);
   const file = join(dir, "workspace.json");
+  const receipt = join(dir, "worktree-removed.json");
+  const label = issueId.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 60) || "issue";
+  const branch = `workgraph/${label}-${key.slice(0, 8)}`;
+  const managedPath = () =>
+    join(runsRoot(), centralKey(resolveRepoRoot(root)), key, "checkout");
   let workspace: WorkflowWorkspace;
   if (existsSync(file)) {
     workspace = JSON.parse(readFileSync(file, "utf8")) as WorkflowWorkspace;
@@ -97,23 +105,18 @@ export function workflowWorkspace(
       );
     }
   } else {
+    if (existsSync(receipt))
+      throw new Error("retained workflow is missing its workspace manifest");
     if (!create)
       throw new Error(
         "workflow has no implementation worktree to review or publish",
       );
-    const label =
-      issueId.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 60) || "issue";
     workspace = {
       repoPath: root,
       // The same key as the central store: all worktrees of one repository
       // share one folder.
-      path: join(
-        runsRoot(),
-        centralKey(resolveRepoRoot(root)),
-        key,
-        "checkout",
-      ),
-      branch: `workgraph/${label}-${key.slice(0, 8)}`,
+      path: managedPath(),
+      branch,
       // Start from committed history; the source index and working files stay
       // in their original checkout and are never copied into this worktree.
       baseRevision: git(root, "rev-parse", "HEAD"),
@@ -124,21 +127,56 @@ export function workflowWorkspace(
     renameSync(tmp, file);
   }
   const checkout = workspace.path;
+  let restoring: string | undefined;
   if (!existsSync(checkout)) {
     if (!create)
       throw new Error(
         "workflow worktree is missing; refusing to review or publish the source checkout",
       );
-    mkdirSync(dirname(checkout), { recursive: true });
-    git(
-      root,
-      "worktree",
-      "add",
-      "-b",
-      workspace.branch,
-      checkout,
-      workspace.baseRevision,
-    );
+    if (existsSync(receipt)) {
+      // Never infer cleanup from a missing directory. The receipt pins the
+      // local ref independently of the PR's (possibly different) branch.
+      if (!lstatSync(receipt).isFile() || !lstatSync(file).isFile())
+        throw new Error("invalid workflow cleanup receipt");
+      const saved = JSON.parse(readFileSync(receipt, "utf8"));
+      if (
+        saved?.version !== 1 ||
+        saved.path !== checkout ||
+        saved.branch !== branch ||
+        workspace.branch !== branch ||
+        saved.baseRevision !== workspace.baseRevision ||
+        (checkout !== managedPath() && checkout !== join(dir, "checkout")) ||
+        realpathSync(dirname(checkout)) !== dirname(checkout) ||
+        lstatSync(checkout, { throwIfNoEntry: false }) ||
+        typeof saved.head !== "string" ||
+        !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(saved.head) ||
+        git(root, "rev-parse", "--verify", `refs/heads/${branch}`) !==
+          saved.head
+      )
+        throw new Error("retained workflow branch or cleanup receipt changed");
+      git(
+        root,
+        "-c",
+        "core.hooksPath=/dev/null",
+        "worktree",
+        "add",
+        "--",
+        checkout,
+        branch,
+      );
+      restoring = saved.head;
+    } else {
+      mkdirSync(dirname(checkout), { recursive: true });
+      git(
+        root,
+        "worktree",
+        "add",
+        "-b",
+        workspace.branch,
+        checkout,
+        workspace.baseRevision,
+      );
+    }
   }
   // The manifest names the checkout, so make sure that the checkout is a
   // worktree of this repository before a role works in it.
@@ -149,6 +187,11 @@ export function workflowWorkspace(
   }
   if (git(checkout, "symbolic-ref", "--short", "HEAD") !== workspace.branch) {
     throw new Error("workflow worktree changed branches; refusing to continue");
+  }
+  if (restoring) {
+    if (git(checkout, "rev-parse", "HEAD") !== restoring)
+      throw new Error("retained workflow branch changed during restore");
+    unlinkSync(receipt);
   }
   return workspace;
 }

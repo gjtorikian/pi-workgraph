@@ -1987,9 +1987,19 @@ implementer installs the dependencies in the worktree. A run that an
 earlier version started keeps its checkout in
 `.git/workgraph/runs/<run>/checkout`.
 
-The adapter never removes the workflow branch or worktree, so they
-accumulate, one per implementer run. List them with `git worktree list`;
-remove one with `git worktree remove <path>` and `git branch -D <branch>`.
+Pi keeps the workflow branch and its manifest. With an active
+[workgraphd](https://github.com/gjtorikian/workgraphd) host, a confirmed
+merge can retire the clean linked checkout for that delivery. The host
+skips active work and checkouts containing edits, untracked files or
+ignored files. Run `workg show REF` for the result. Standalone Pi leaves
+the checkout in place.
+
+The host records the original path, branch, base and retained commit in
+`worktree-removed.json` beside the manifest. A later implementation can
+reattach that exact branch. If the branch moved, inspect it before resuming.
+Use `git worktree list` to find retained checkouts and
+`git -C <path> status --ignored` to check their contents. Git can discard
+ignored files during manual worktree removal.
 Accepted plans are included in every downstream task. Pi executor children retain
 workgraph tools but do not start additional coordinators or recovery sweeps.
 

@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { runsRoot, workflowWorkspace } from "../src/adapters/workspace.ts";
 
 /** A repository with one commit: its top level, and a `git` that runs there. */
@@ -153,6 +153,60 @@ describe("retained workflow workspace", () => {
     }
   });
 
+  it("reattaches a cleaned branch only for an implementer and only at the recorded commit", () => {
+    const { root, git } = seededRepo();
+    const state = realpathSync(mkdtempSync(join(tmpdir(), "state-")));
+    vi.stubEnv("XDG_STATE_HOME", state);
+    try {
+      const run = "run/reopen";
+      const open = (create = true) =>
+        workflowWorkspace(root, run, "ISSUE-8", create);
+      const w = open();
+      const receipt = join(
+        root,
+        ".git",
+        "workgraph",
+        "runs",
+        runKey(run),
+        "worktree-removed.json",
+      );
+      writeFileSync(join(w.path, "change.txt"), "merged");
+      git("-C", w.path, "add", "change.txt");
+      git(
+        "-C",
+        w.path,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-qm",
+        "test: merged change",
+      );
+      const head = git("rev-parse", w.branch);
+      git("worktree", "remove", w.path);
+      expect(() => open()).toThrow();
+      writeFileSync(
+        receipt,
+        JSON.stringify({ version: 1, ...w, head: w.baseRevision }),
+      );
+      expect(() => open()).toThrow("changed");
+      expect(existsSync(w.path)).toBe(false);
+      writeFileSync(receipt, JSON.stringify({ version: 1, ...w, head }));
+      expect(() => open(false)).toThrow("missing");
+      expect(open()).toEqual(w);
+      expect(readFileSync(join(w.path, "change.txt"), "utf8")).toBe("merged");
+      expect(git("rev-parse", "HEAD")).toBe(w.baseRevision);
+      expect(existsSync(receipt)).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(state, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   // Earlier versions put the checkout in Git's common directory, next to the
   // manifest. A run that started there must continue there.
   it("continues a run whose checkout is in Git's common directory", () => {
@@ -169,7 +223,15 @@ describe("retained workflow workspace", () => {
       };
       mkdirSync(folder, { recursive: true });
       writeFileSync(join(folder, "workspace.json"), JSON.stringify(old));
-      git("worktree", "add", "-q", "-b", old.branch, checkout, old.baseRevision);
+      git(
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        old.branch,
+        checkout,
+        old.baseRevision,
+      );
       writeFileSync(join(checkout, "implementation.txt"), "work in progress");
 
       expect(workflowWorkspace(root, "run/old", "ISSUE-3", false)).toEqual(old);
