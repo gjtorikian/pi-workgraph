@@ -35,7 +35,7 @@
  *     effective model can differ from the requested one — see
  *     {@link splitProvider}.
  */
-import { publicChildEvents } from "./observation.ts";
+import { publicChildEvents, publicChildUsage } from "./observation.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -1271,6 +1271,8 @@ export function registerPiSubagentsExecutor(
         role: run.role,
         leaseEpoch: run.leaseEpoch,
       };
+      const usage = publicChildUsage(result);
+      if (usage) pi.events.emit("workgraph:observer:child", { ...identity, usage });
       const events = publicChildEvents(result);
       if (events.length > 0) {
         for (const message of events) {

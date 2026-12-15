@@ -10,6 +10,19 @@ function object(value: unknown): Item {
   return value && typeof value === "object" ? value as Item : {};
 }
 
+// SingleResult.usage covers the whole child, including messages older than
+// the bounded public preview. Forward the aggregate once per execution.
+export function publicChildUsage(value: unknown) {
+  const child = object(value);
+  const usage = object(child.usage);
+  const count = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : 0;
+  const tokens = count(usage.input) + count(usage.output) + count(usage.cacheRead) + count(usage.cacheWrite);
+  // Upstream also uses zero when the provider supplies no price.
+  const usd = typeof usage.cost === "number" && Number.isFinite(usage.cost) && usage.cost > 0 ? usage.cost : undefined;
+  if (!usd && !tokens) return;
+  return { model: text(child.model, 200) || undefined, tokens, usd };
+}
+
 export function publicChildEvents(value: unknown) {
   const messages = object(value).messages;
   if (!Array.isArray(messages)) return [];
