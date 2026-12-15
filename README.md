@@ -480,9 +480,16 @@ assignee writes are how leases get corrupted.
 | `workgraph_scorecard`       | Of the issues the gate closed in the last 7 days (`windowDays`), how many needed nothing, split by check, with the worst listed |
 
 The in-session executor adds `workgraph_submit_plan`, valid only during a
-planning turn. `/workgraph init [prefix]` and `/workgraph tiers` are the
-slash-command forms of the two operator actions. What `workgraph_gates`
-reports is described under [Gates](#gates).
+planning turn. Use `/workgraph init [prefix]` to initialize a workspace and
+`/workgraph tiers` to inspect model routing. See [Gates](#gates) for the
+`workgraph_gates` report.
+
+Implementation and revision attempts have a 90-minute wall-clock limit.
+Builds and tool calls count toward it. Planning, review and verification
+keep their own limits. Run `/workgraph implementation-timeout` in Pi to
+see the effective limit. Add a number of minutes (for example, `120`)
+to override it in this workspace, or `default` to restore 90 minutes.
+Changes apply at the next dispatch. Active workers keep their existing timer.
 
 ## Configuration
 

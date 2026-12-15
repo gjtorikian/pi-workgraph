@@ -22,6 +22,7 @@ import { registerCoordinator } from "./coordinator.ts";
 // coordinator owns scheduling; MIN_POLL_MS remains the wiring-layer floor.
 import { MIN_POLL_MS } from "./dispatch.ts";
 import { noteSessionId, setWorkerIdOverride } from "./identity.ts";
+import { implementationTimeoutMs, setImplementationTimeout } from "./implementation-timeout.ts";
 import { heldLeases } from "./lease.ts";
 import { configureStore, initWorkspace } from "./store.ts";
 import { registerSweep } from "./sweep.ts";
@@ -173,12 +174,12 @@ export default function piWorkgraph(pi: ExtensionAPI): void {
 }
 
 /**
- * `/workgraph <init [prefix] | tiers | help>` — the few operator actions
+ * `/workgraph <init [prefix] | tiers | implementation-timeout | help>` — the few operator actions
  * that are awkward to route through a model turn.
  */
 function registerWorkgraphCommand(pi: ExtensionAPI): void {
   pi.registerCommand("workgraph", {
-    description: "workgraph: init [prefix] (create the workspace here), tiers (show model routing)",
+    description: "workgraph: init [prefix] (create the workspace here), tiers (show model routing), implementation-timeout [minutes|default]",
     async handler(args, ctx) {
       const [sub, ...rest] = args.trim().split(/\s+/).filter(Boolean);
       const say = (message: string, type: "info" | "warning" | "error" = "info") => {
@@ -191,6 +192,16 @@ function registerWorkgraphCommand(pi: ExtensionAPI): void {
           say(
             `${result.created ? "Initialized" : "Found"} workgraph workspace for ${result.root} — ${result.databasePath} (ids "${result.prefix}-…")`,
           );
+          return;
+        }
+        case "implementation-timeout": {
+          try {
+            if (rest.length) setImplementationTimeout(ctx.cwd, rest.join(" "));
+            const ms = implementationTimeoutMs(ctx.cwd);
+            say(`Implementation and revision workers get ${ms / 60_000} minutes per attempt in this workspace.`);
+          } catch (error) {
+            say(error instanceof Error ? error.message : String(error), "error");
+          }
           return;
         }
         case "tiers": {
@@ -216,7 +227,7 @@ function registerWorkgraphCommand(pi: ExtensionAPI): void {
           return;
         }
         default:
-          say("usage: /workgraph init [prefix] | tiers [json|off]", "warning");
+          say("usage: /workgraph init [prefix] | tiers [json|off] | implementation-timeout [minutes|default]", "warning");
       }
     },
   });

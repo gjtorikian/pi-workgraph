@@ -50,6 +50,8 @@ import {
   type RunCompletedT,
   type RunRequestT,
 } from "../src/protocol.ts";
+import { implementationTimeoutMs, setImplementationTimeout } from "../src/implementation-timeout.ts";
+import { closeWorkspace, initWorkspaceSync } from "../src/store.ts";
 import { preProofConfig } from "./helpers/config.ts";
 import { installFakeSubagents } from "./helpers/fake-subagents.ts";
 import { asExtensionAPI, makeMockPi, type MockPi } from "./helpers/mock-pi.ts";
@@ -331,6 +333,36 @@ describe("planner round-trip", () => {
 // ---------------------------------------------------------------------------
 
 describe("implementer round-trip", () => {
+  it("limits just this workspace's implementation workers on subsequent dispatch", () => {
+    const other = mkdtempSync(join(tmpdir(), "workgraph-timeouts-"));
+    initWorkspaceSync(other);
+    initWorkspaceSync(SUITE_REPO);
+    const { mock, bridge } = makeBridgeHarness();
+    const fake = installFakeSubagents(mock.events);
+    try {
+      expect(implementationTimeoutMs(SUITE_REPO)).toBe(5_400_000);
+      for (const bad of ["", "-1", "0", "2.4", "40000", "90 foo"]) {
+        expect(() => setImplementationTimeout(SUITE_REPO, bad)).toThrow("minutes");
+      }
+      setImplementationTimeout(SUITE_REPO, "120");
+      expect(implementationTimeoutMs(SUITE_REPO)).toBe(7_200_000);
+      expect(implementationTimeoutMs(other)).toBe(5_400_000);
+      mock.events.emit(CH.runRequest, makeRunRequest({ workflowRunId: "workgraph-run/long-build" }));
+      expect(fake.requests[0]!.params.timeoutMs).toBe(7_200_000);
+      mock.events.emit(CH.runRequest, makeRunRequest({ role: "planner", workflowRunId: "workgraph-run/short-plan" }));
+      expect(fake.requests[1]!.params).not.toHaveProperty("timeoutMs");
+      setImplementationTimeout(SUITE_REPO, "default");
+      expect(implementationTimeoutMs(SUITE_REPO)).toBe(5_400_000);
+    } finally {
+      setImplementationTimeout(SUITE_REPO, "default");
+      fake.uninstall();
+      bridge.teardown();
+      closeWorkspace(other);
+      closeWorkspace(SUITE_REPO);
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+
   it("routes one-shot implementation to its configured economy profile", () => {
     const { mock, bridge } = makeBridgeHarness({
       subagentsExecutor: {
@@ -383,6 +415,7 @@ describe("implementer round-trip", () => {
       expect(fake.requests).toHaveLength(1);
       const params = fake.requests[0]!.params;
       expect(params.agent).toBe("worker");
+      expect(params.timeoutMs).toBe(5_400_000);
       expect(params).not.toHaveProperty("worktree");
       const checkout = String(params.cwd);
       expect(checkout).toContain(join("workgraph", "runs"));

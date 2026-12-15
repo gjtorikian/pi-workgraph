@@ -47,6 +47,7 @@ import type {
   WorkgraphConfig,
 } from "../config.ts";
 import { MAX_RENDER_CHARS, MAX_STEPS, MAX_TARGETS } from "../plan.ts";
+import { implementationTimeoutMs } from "../implementation-timeout.ts";
 import { tierFor } from "../tiers.ts";
 import {
   CH,
@@ -1143,6 +1144,15 @@ export function registerPiSubagentsExecutor(
           return;
         }
       }
+      let workerTimeout: number | undefined;
+      if (msg.role === "implementer" || msg.role === "revision") {
+        try {
+          workerTimeout = implementationTimeoutMs(msg.workspace.repoPath);
+        } catch (error) {
+          reject(error instanceof Error ? error.message : String(error));
+          return;
+        }
+      }
       // A resolved tier is the default launch model for the role; an explicit
       // per-role option (model, thinking, skills) still wins.
       const tier = tierFor(msg.role);
@@ -1204,6 +1214,7 @@ export function registerPiSubagentsExecutor(
                 : { worktree: mapping.worktree }),
               ...(model ? { model } : {}),
               ...(roleOptions?.skills ? { skill: roleOptions.skills } : {}),
+              ...(workerTimeout !== undefined ? { timeoutMs: workerTimeout } : {}),
               ...(msg.role === "finalizer"
                 ? {
                     timeoutMs:
