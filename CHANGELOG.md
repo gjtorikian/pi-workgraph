@@ -1,3 +1,12 @@
+## [0.7.1](https://github.com/gjtorikian/pi-workgraph/compare/v0.7.0...v0.7.1) (2026-12-16)
+
+### Bug Fixes
+
+* **leases:** Protect a retry from stale cleanup ([ef0fec8](https://github.com/gjtorikian/pi-workgraph/commit/ef0fec8e017f0ad4487cb9ba95ba557f91fa3ea2))
+* **guards:** Keep leases alive during cleanup ([140456b](https://github.com/gjtorikian/pi-workgraph/commit/140456ba5ff1b296f378b0a133960c23b143cb83))
+* **tiers:** Prefer the newest model version ([3d905f1](https://github.com/gjtorikian/pi-workgraph/commit/3d905f1d2d76f79f85c38b8ee9d960da4d784849))
+
+
 ## [0.7.0](https://github.com/gjtorikian/pi-workgraph/compare/v0.6.0...v0.7.0) (2026-12-15)
 
 ### Features
