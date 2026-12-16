@@ -436,8 +436,9 @@ pi --workgraph-tiers '{"planner":{"model":"anthropic/claude-opus-*","thinking":"
 
 Specs are `provider/id` strings with `*` globs, resolved against the session's model
 registry at `session_start`; among several matches the newest wins (highest
-version numbers in the id, shorter id on a tie). A spec that matches no
-available model is reported once and that role runs untiered.
+version numbers in the id, so `claude-opus-5-5` beats `claude-opus-5`; a date
+stamp is not a version, and an undated alias beats its dated twin). A spec that
+matches no available model is reported once and that role runs untiered.
 
 Adapters consume the table:
 

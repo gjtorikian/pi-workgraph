@@ -14,6 +14,10 @@ function model(provider: string, id: string) {
   return { provider, id, name: id } as never;
 }
 
+function newest(...ids: string[]) {
+  return pickNewest(ids.map((id) => model("anthropic", id)))?.id;
+}
+
 const REGISTRY = {
   getAvailable: () => [
     model("anthropic", "claude-opus-4-1"),
@@ -67,6 +71,23 @@ describe("resolution", () => {
     expect(pickNewest(matchModels(models, "anthropic/claude-opus-*"))?.id).toBe("claude-opus-5");
     expect(pickNewest(matchModels(models, "anthropic/claude-opus-4*"))?.id).toBe("claude-opus-4-7");
     expect(pickNewest([])).toBeUndefined();
+  });
+
+  it("puts a minor version above its bare major version", () => {
+    expect(newest("claude-fable-5", "claude-fable-5-2", "claude-fable-5-1")).toBe("claude-fable-5-2");
+    expect(newest("gpt-6-astra", "gpt-6.3-astra", "gpt-6.2-astra")).toBe("gpt-6.3-astra");
+    expect(newest("claude-fable-5", "claude-fable-5-9", "claude-fable-5-10")).toBe("claude-fable-5-10");
+    // The next major version is above each minor version of the major version before it.
+    expect(newest("claude-fable-5-2", "claude-fable-6")).toBe("claude-fable-6");
+  });
+
+  it("does not use a date stamp as a version", () => {
+    expect(newest("claude-opus-5-20260101", "claude-opus-5-5", "claude-opus-5")).toBe("claude-opus-5-5");
+    // On the same version, the alias is first. Then the later date stamp is first.
+    expect(newest("claude-opus-4-5-20251101", "claude-opus-4-5")).toBe("claude-opus-4-5");
+    expect(newest("gpt-4o-2024-08-06", "gpt-4o", "gpt-4o-2024-11-20")).toBe("gpt-4o");
+    expect(newest("gpt-4o-2024-08-06", "gpt-4o-2024-11-20")).toBe("gpt-4o-2024-11-20");
+    expect(newest("deepseek-v4p1-flash-1017", "deepseek-v4p1-flash-1214")).toBe("deepseek-v4p1-flash-1214");
   });
 
   it("resolves a roster and reports unresolved roles", () => {

@@ -13,10 +13,13 @@
  * Specs name models as `provider/id` strings and may use `*` globs. Globs
  * resolve against the session's model registry at `session_start`; among
  * several matches the NEWEST wins, where "newest" means the highest numeric
- * version tuple in the id (`claude-opus-5` beats `claude-opus-4-7`), with
- * the shorter id breaking ties (an undated alias over its dated twin). A
- * role whose spec matches nothing is reported and left untiered — the run
- * then uses whatever model the executor would have used anyway.
+ * version tuple in the id (`claude-opus-5` beats `claude-opus-4-7`). A minor
+ * version beats its bare major (`claude-opus-5-5` beats `claude-opus-5`). A
+ * date stamp (`20251101`, `2024-08-06`, `1017`) is not a version: on the
+ * same version, the undated alias beats its dated twin, then the later date
+ * stamp wins, then the shorter id. A role whose spec matches nothing is
+ * reported and left untiered — the run then uses whatever model the executor
+ * would have used anyway.
  */
 import type { Model } from "@earendil-works/pi-ai";
 import { getSetting, setSetting } from "./store.ts";
@@ -164,20 +167,39 @@ export function matchModels(models: readonly Model<any>[], pattern: string): Mod
   return models.filter((m) => re.test(qualified ? qualifiedId(m) : m.id));
 }
 
-function versionTuple(id: string): number[] {
-  return (id.match(/\d+/g) ?? []).map(Number);
+/**
+ * The numbers in an id. A date stamp is `YYYY-MM-DD` or a run of four or more digits.
+ * shortcut: a two-digit date stamp (`-02-15`) counts as a version, upgrade when a dated twin uses that form.
+ */
+function versionAndDate(id: string): { version: number[]; date: number[] } {
+  const version: number[] = [];
+  const date: number[] = [];
+  for (const run of id.match(/\d{4}-\d{2}-\d{2}|\d+/g) ?? []) {
+    (run.length >= 4 ? date : version).push(Number(run.replaceAll("-", "")));
+  }
+  return { version, date };
+}
+
+/** Higher first. A tuple that extends the other is the higher one (`5-2` over `5`). */
+function compareTuples(a: number[], b: number[]): number {
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    if (a[i] !== b[i]) return b[i]! - a[i]!;
+  }
+  return b.length - a.length;
 }
 
 function compareNewest(a: Model<any>, b: Model<any>): number {
-  const ta = versionTuple(a.id);
-  const tb = versionTuple(b.id);
-  const n = Math.min(ta.length, tb.length);
-  for (let i = 0; i < n; i++) {
-    if (ta[i] !== tb[i]) return tb[i]! - ta[i]!; // higher first
-  }
-  // Same prefix: the shorter id (undated alias) first, then stable by id.
-  if (a.id.length !== b.id.length) return a.id.length - b.id.length;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  const pa = versionAndDate(a.id);
+  const pb = versionAndDate(b.id);
+  return (
+    compareTuples(pa.version, pb.version) ||
+    // Same version: the undated alias, then the later date stamp, then the shorter id.
+    pa.date.length - pb.date.length ||
+    compareTuples(pa.date, pb.date) ||
+    a.id.length - b.id.length ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  );
 }
 
 /** The newest of several matches (see the module header for the rule). */
