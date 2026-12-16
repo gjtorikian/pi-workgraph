@@ -1056,6 +1056,11 @@ test runner. Two consequences:
   Without it the check usually fails on the base, the guard records
   `unknown`, and it never fires.
 
+The coordinator waits for the temporary checkout to be removed before
+reporting the result. With a large dependency tree this can take several
+minutes. Cleanup runs asynchronously so lease renewals continue. The
+coordinator only unregisters the temporary checkout it created.
+
 **Scope.** The guard reads the plan's `targets` that look like file paths:
 no whitespace, no parenthesis, and either a `/` or a file extension.
 Symbol names are ignored. A path names a file, a directory (everything

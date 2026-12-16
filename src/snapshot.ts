@@ -28,8 +28,8 @@
  * FAILURE. Every function throws when git fails ({@link isGitWorkspace} and
  * {@link fileAt} report failure as `false` / `undefined` instead); callers
  * turn a throw into `tree-binding: unknown`, or into a diff guard's
- * `unknown`. Each call is synchronous and bounded at 20 seconds, so callers
- * keep these out of retry loops.
+ * `unknown`. Git calls are bounded at 20 seconds. Temporary worktree
+ * operations are asynchronous so the coordinator can renew its leases.
  *
  * THE DIFF GUARDS (`src/guards.ts`) read two more things from here: the
  * lines a change added to a set of files ({@link addedLines}), and a
@@ -38,7 +38,7 @@
  * and removed when the work is done, whatever happened in it; a process
  * killed in between leaves an entry that `git worktree prune` clears.
  */
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
@@ -49,8 +49,10 @@ import {
   statSync,
   utimesSync,
 } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
+import { promisify } from "node:util";
 
 /** A working tree captured as an anchored commit. */
 export interface Snapshot {
@@ -413,6 +415,28 @@ export function addedLines(
 
 /** Stops `git worktree add` and `git checkout` from running the repository's hooks. */
 const NO_HOOKS = ["-c", "core.hooksPath=/dev/null"];
+const exec = promisify(execFile);
+
+async function worktreeGit(repo: string, ...args: string[]): Promise<void> {
+  await exec("git", [...NO_HOOKS, "worktree", ...args], {
+    cwd: repo,
+    env: gitEnv(),
+    timeout: GIT_TIMEOUT_MS,
+  });
+}
+
+async function removeTemporaryWorktree(repo: string, worktree: string): Promise<void> {
+  const unregister = () => worktreeGit(repo, "remove", "--force", worktree);
+  try {
+    await unregister();
+  } catch (e) {
+    if (!(e instanceof Error && "killed" in e && e.killed)) throw e;
+    // A dependency install can leave more files than Git can remove before
+    // its timeout. Finish asynchronously, then unregister just this checkout.
+    await rm(worktree, { recursive: true, force: true });
+    await unregister();
+  }
+}
 
 /**
  * Run `fn` in a detached worktree of `commit`, and always remove the
@@ -431,24 +455,26 @@ export async function withWorktree<T>(
   const worktree = join(parent, "tree");
   let created = false;
   try {
-    git(repo, [...NO_HOOKS, "worktree", "add", "--detach", worktree, commit]);
+    await worktreeGit(repo, "add", "--detach", worktree, commit);
     created = true;
     return await fn(worktree);
   } finally {
     if (created) {
       try {
-        git(repo, ["worktree", "remove", "--force", worktree]);
+        await removeTemporaryWorktree(repo, worktree);
       } catch (e) {
-        // Logged, not pruned: `git worktree prune` would also drop the
-        // user's own stale entries, which are not this module's to touch.
         const msg = e instanceof Error ? e.message.split("\n")[0] : String(e);
-        console.error(
-          `[pi-workgraph] could not remove the worktree ${worktree}: ${msg}; \`git worktree prune\` clears its entry`,
-        );
+        console.error(`[pi-workgraph] could not unregister temporary worktree ${worktree}: ${msg}`);
       }
     }
-    // The directory goes either way; it is under the OS temp directory.
-    rmSync(parent, { recursive: true, force: true });
+    // Always await cleanup, including a partial add. A cleanup error must
+    // not replace the original check result or exception.
+    try {
+      await rm(parent, { recursive: true, force: true });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message.split("\n")[0] : String(e);
+      console.error(`[pi-workgraph] could not remove temporary directory ${parent}: ${msg}`);
+    }
   }
 }
 
