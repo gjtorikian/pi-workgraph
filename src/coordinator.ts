@@ -2332,7 +2332,7 @@ export function registerCoordinator(
         continue;
       notice.workflowRunIds.push(run.workflowRunId);
       if (state.active === run) state.active = null;
-      untrackLease(run.cwd, run.issue.id);
+      untrackLease(run.cwd, run.lease, run.actor);
       dropJudgedRun(run);
       abortCheck(run);
     }
@@ -2357,7 +2357,7 @@ export function registerCoordinator(
       if (!(e instanceof FencingError)) {
         const msg = e instanceof Error ? e.message : String(e);
         logSkipOnce(`could not release ${run.lease.issueId}: ${msg}`);
-        untrackLease(run.cwd, run.lease.issueId);
+        untrackLease(run.cwd, run.lease, run.actor);
       }
     }
     dropJudgedRun(run);
@@ -2740,7 +2740,7 @@ export function registerCoordinator(
       "accepted by the one-shot workflow",
       run.actor.bdActor,
     );
-    untrackLease(run.cwd, run.lease.issueId);
+    untrackLease(run.cwd, run.lease, run.actor);
     state.active = null;
     dropJudgedRun(run);
     if (heldRuns().length === 0) stopHeartbeat();
@@ -2886,7 +2886,7 @@ export function registerCoordinator(
           // lost; the rejection above is the guarantee, the cancel stops
           // it from working on.
           publishCancel(run, "lease lost (stale completion rejected)");
-          untrackLease(run.cwd, run.lease.issueId);
+          untrackLease(run.cwd, run.lease, run.actor);
           state.active = null;
           if (heldRuns().length === 0) stopHeartbeat();
         }
@@ -2999,7 +2999,7 @@ export function registerCoordinator(
             // A concurrent writer moved the phase under our lease (override,
             // re-approve): this run no longer describes reality — drop it.
             logSkipOnce(e.message);
-            untrackLease(run.cwd, run.lease.issueId);
+            untrackLease(run.cwd, run.lease, run.actor);
             state.active = null;
             if (heldRuns().length === 0) stopHeartbeat();
             return;
@@ -3149,7 +3149,7 @@ export function registerCoordinator(
         // A concurrent writer moved the phase under our lease (override,
         // re-approve): this run no longer describes reality — drop it.
         logSkipOnce(e.message);
-        untrackLease(run.cwd, run.lease.issueId);
+        untrackLease(run.cwd, run.lease, run.actor);
         state.active = null;
         if (heldRuns().length === 0) stopHeartbeat();
         return "stop";
@@ -3228,7 +3228,7 @@ export function registerCoordinator(
       if (e instanceof LifecycleError) {
         delete run.pendingPlan;
         logSkipOnce(e.message);
-        untrackLease(run.cwd, run.lease.issueId);
+        untrackLease(run.cwd, run.lease, run.actor);
         if (state.active === run) state.active = null;
         if (heldRuns().length === 0) stopHeartbeat();
         return false;
@@ -3841,7 +3841,7 @@ export function registerCoordinator(
           // Neither parked nor taken over — the lease was lost, or the park
           // itself failed. Drop the run: untracked and un-heartbeated, its
           // lease expires and the sweep returns the issue to `ready`.
-          untrackLease(run.cwd, run.lease.issueId);
+          untrackLease(run.cwd, run.lease, run.actor);
           state.active = null;
         }
         delete run.pendingPlan;
@@ -3922,7 +3922,7 @@ export function registerCoordinator(
         )));
     // Cancellation can overlap a human halt or a reclaimed lease.
     if (!(await fencedForJudgment(run, completion))) {
-      untrackLease(run.cwd, run.lease.issueId);
+      untrackLease(run.cwd, run.lease, run.actor);
       dropJudgedRun(run);
       return;
     }
@@ -4375,7 +4375,7 @@ export function registerCoordinator(
     if (!completion) return "aborted";
     run.revisionInFlight = false;
     if (!(await fencedForJudgment(run, completion))) {
-      untrackLease(run.cwd, run.lease.issueId);
+      untrackLease(run.cwd, run.lease, run.actor);
       dropJudgedRun(run);
       return "aborted";
     }
@@ -4562,7 +4562,7 @@ export function registerCoordinator(
     }
     if (!(await fencedForJudgment(run, completion))) {
       // Our lease is gone — the whole run is stale; drop it.
-      untrackLease(run.cwd, run.lease.issueId);
+      untrackLease(run.cwd, run.lease, run.actor);
       dropJudgedRun(run);
       return { kind: "stop" };
     }
@@ -4661,7 +4661,7 @@ export function registerCoordinator(
       return false;
     }
     if (!(await fencedForJudgment(run, author)) || box.closed) {
-      untrackLease(run.cwd, run.lease.issueId);
+      untrackLease(run.cwd, run.lease, run.actor);
       dropJudgedRun(run);
       return false;
     }
@@ -4719,7 +4719,7 @@ export function registerCoordinator(
         (run.supportsCancellation &&
           (await cancelAndAwaitAck(run, config.acceptTimeoutMs)));
       if (!stopped) {
-        untrackLease(run.cwd, run.lease.issueId);
+        untrackLease(run.cwd, run.lease, run.actor);
         dropJudgedRun(run);
         return false;
       }
@@ -4758,7 +4758,7 @@ export function registerCoordinator(
         run.supportsCancellation &&
         (await cancelAndAwaitAck(run, config.acceptTimeoutMs));
       if (!stopped) {
-        untrackLease(run.cwd, run.lease.issueId);
+        untrackLease(run.cwd, run.lease, run.actor);
         dropJudgedRun(run);
         return false; // Leave the lease to expire while an executor may still be mutating.
       }
@@ -4770,7 +4770,7 @@ export function registerCoordinator(
     }
     run.finalizationInFlight = false;
     if (!(await fencedForJudgment(run, completion)) || box.closed) {
-      untrackLease(run.cwd, run.lease.issueId);
+      untrackLease(run.cwd, run.lease, run.actor);
       dropJudgedRun(run);
       return false;
     }
@@ -4923,7 +4923,7 @@ export function registerCoordinator(
       "accepted by the judgment gate",
       run.actor.bdActor,
     );
-    untrackLease(run.cwd, run.lease.issueId);
+    untrackLease(run.cwd, run.lease, run.actor);
     // POST-COMMIT: the store close resolved above.
     emitActivity({
       kind: "close",
@@ -5729,7 +5729,7 @@ export function registerCoordinator(
             run.supportsCancellation &&
             (await cancelAndAwaitAck(run, config.acceptTimeoutMs));
           if (!stopped) {
-            untrackLease(run.cwd, run.lease.issueId);
+            untrackLease(run.cwd, run.lease, run.actor);
             dropJudgedRun(run);
             return;
           }
@@ -5758,7 +5758,7 @@ export function registerCoordinator(
       run.reviewInFlight = false;
       if (!(await fencedForJudgment(run, completion))) {
         // Our lease is gone — the whole run is stale; drop it.
-        untrackLease(run.cwd, run.lease.issueId);
+        untrackLease(run.cwd, run.lease, run.actor);
         dropJudgedRun(run);
         return;
       }
@@ -6862,7 +6862,7 @@ export function registerCoordinator(
           // Abandon ≠ release: stop tracking (no further renewals) but
           // leave holder/epoch/expiry INTACT so the TTL sweep reclaims
           // under a new epoch. Never release under a possibly-live mutator.
-          untrackLease(run.cwd, run.lease.issueId);
+          untrackLease(run.cwd, run.lease, run.actor);
           await recordLeaseEvent(
             run.cwd,
             "abandoned-unacked-cancel",

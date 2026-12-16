@@ -13,6 +13,7 @@ import { resetIdentityForTest, setWorkerIdOverride } from "../src/identity.ts";
 import {
   acquireLease,
   FencingError,
+  getHeldLease,
   leaseEpochOf,
   leaseHolderOf,
   releaseLease,
@@ -21,7 +22,7 @@ import {
   trackLease,
   verifyHolding,
 } from "../src/lease.ts";
-import { findExpired, reclaim } from "../src/sweep.ts";
+import { findExpired, reclaim, reclaimAndLeaveReady } from "../src/sweep.ts";
 import { registerWorkgraphTools } from "../src/tools.ts";
 import { newWorkflowRunId, type LeaseActor } from "../src/types.ts";
 import {
@@ -137,6 +138,50 @@ describe("fencing (contract criterion 2)", () => {
 });
 
 describe("run-scoped fencing (phase 1)", () => {
+  it("a late heartbeat or release cannot unregister the same process's retry", async () => {
+    resetLeasesForTest();
+    const graph = makeScratchGraph({ prefix: "fencretry" });
+    try {
+      const issueId = graph.createIssue("review overlaps its retry");
+      const runA = { holder: newWorkflowRunId(), bdActor: "reviewer" };
+      const runB = { holder: newWorkflowRunId(), bdActor: "retry" };
+      const ttlMs = 300_000;
+      const first = await acquireLease(graph.dir, {
+        issueId, ttlMs, actor: runA, now: () => Date.now() - 2 * ttlMs,
+      });
+      if (first.kind !== "acquired") throw new Error(first.kind);
+      await expect(
+        reclaimAndLeaveReady(graph.dir, graph.showIssue(issueId), { ttlMs }),
+      ).resolves.toBe(true);
+      const next = await acquireLease(graph.dir, { issueId, ttlMs, actor: runB });
+      if (next.kind !== "acquired") throw new Error(next.kind);
+      expect(next.lease.epoch).toBe(first.lease.epoch + 2);
+      const current = getHeldLease(graph.dir, issueId);
+      expect(current).toMatchObject({ ...next.lease, actor: runB });
+      trackLease(graph.dir, first.lease, runA);
+      expect(getHeldLease(graph.dir, issueId)).toBe(current);
+
+      // Both the generation and the holder matter, even if just one changed.
+      for (const [lease, actor] of [
+        [first.lease, runA], [first.lease, runB], [next.lease, runA],
+      ] as const) {
+        await expect(renewLease(graph.dir, lease, { ttlMs, actor }))
+          .rejects.toThrow(FencingError);
+        expect(getHeldLease(graph.dir, issueId)).toBe(current);
+        await expect(releaseLease(graph.dir, lease, actor))
+          .rejects.toThrow(FencingError);
+        expect(getHeldLease(graph.dir, issueId)).toBe(current);
+      }
+      const renewed = await renewLease(graph.dir, next.lease, { ttlMs, actor: runB });
+      expect(getHeldLease(graph.dir, issueId)).toMatchObject({ ...renewed, actor: runB });
+      await releaseLease(graph.dir, renewed, runB);
+      expect(getHeldLease(graph.dir, issueId)).toBeUndefined();
+    } finally {
+      resetLeasesForTest();
+      graph.cleanup();
+    }
+  });
+
   it("a stale run-scoped holder cannot verify, renew, release, close, or heartbeat after a fenced takeover", async () => {
     resetLeasesForTest();
     const graph = makeScratchGraph({ prefix: "fencrun" });

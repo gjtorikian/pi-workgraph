@@ -275,8 +275,9 @@ export async function reclaimAndLeaveReady(
   // Leave-ready: release the lease we just reclaimed (fenced, audited) so
   // the issue reopens for the next dispatcher and never lingers in this
   // session's held-lease registry.
+  const releaseActor = { holder: workerId(), bdActor: actor };
   try {
-    await releaseLease(cwd, lease, { holder: workerId(), bdActor: actor });
+    await releaseLease(cwd, lease, releaseActor);
     if (interruptedFinalization) {
       await update(cwd, issue.id, { status: "blocked" }, actor);
       await recordLeaseEvent(cwd, "escalated", issue.id, {
@@ -285,7 +286,7 @@ export async function reclaimAndLeaveReady(
       }, actor);
     }
   } catch (e) {
-    untrackLease(cwd, issue.id);
+    untrackLease(cwd, lease, releaseActor);
     if (!(e instanceof FencingError)) throw e;
   }
   return true;

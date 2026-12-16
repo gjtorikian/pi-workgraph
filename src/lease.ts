@@ -108,12 +108,20 @@ function heldKey(cwd: string, issueId: string): string {
 
 /** Track a lease this process holds (acquire/reclaim call this). */
 export function trackLease(cwd: string, lease: Lease, actor: LeaseActor): void {
-  held.set(heldKey(cwd, lease.issueId), { ...lease, cwd, actor });
+  const key = heldKey(cwd, lease.issueId);
+  const current = held.get(key);
+  // An older renewal may finish after the sweep has installed a new claim.
+  if (current && current.epoch > lease.epoch) return;
+  held.set(key, { ...lease, cwd, actor });
 }
 
-/** Stop tracking (release, fencing loss, or external cleanup). */
-export function untrackLease(cwd: string, issueId: string): void {
-  held.delete(heldKey(cwd, issueId));
+/** A late callback from a fenced run must leave its retry's heartbeat intact. */
+export function untrackLease(cwd: string, lease: Lease, actor: LeaseActor): void {
+  const key = heldKey(cwd, lease.issueId);
+  const current = held.get(key);
+  if (current?.epoch === lease.epoch && current.actor.holder === actor.holder) {
+    held.delete(key);
+  }
 }
 
 /** Leases this process holds in `cwd`, in insertion order. */
@@ -280,7 +288,7 @@ export async function renewLease(
 
   const cur = await show(cwd, lease.issueId);
   if (leaseEpochOf(cur) !== lease.epoch || leaseHolderOf(cur) !== me) {
-    untrackLease(cwd, lease.issueId);
+    untrackLease(cwd, lease, opts.actor);
     throw new FencingError(
       lease.issueId,
       lease.epoch,
@@ -321,7 +329,7 @@ export async function releaseLease(
 
   const cur = await show(cwd, lease.issueId);
   if (leaseEpochOf(cur) !== lease.epoch || leaseHolderOf(cur) !== me) {
-    untrackLease(cwd, lease.issueId);
+    untrackLease(cwd, lease, releaseActor);
     throw new FencingError(
       lease.issueId,
       lease.epoch,
@@ -331,7 +339,7 @@ export async function releaseLease(
   }
 
   await release(cwd, lease.issueId, actor);
-  untrackLease(cwd, lease.issueId);
+  untrackLease(cwd, lease, releaseActor);
   await recordLeaseEvent(
     cwd,
     "release",

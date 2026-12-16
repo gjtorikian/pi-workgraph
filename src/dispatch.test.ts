@@ -209,7 +209,8 @@ describe("claim gating", () => {
 
     // workgraph_close / workgraph_release untrack the lease — the registry
     // is the tools→dispatch bridge; simulate the tool side of it.
-    untrackLease(graph.dir, first);
+    const held = heldLeases(graph.dir).find((lease) => lease.issueId === first)!;
+    untrackLease(graph.dir, held, held.actor);
     await controller.tick(ectx.ctx);
 
     const second = controller.current();

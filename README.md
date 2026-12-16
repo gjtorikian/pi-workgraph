@@ -1439,7 +1439,9 @@ check, and it changes no lifecycle state.
 5. **Heartbeat = fenced expiry push.** Renewal verifies the epoch, then
 rewrites `lease_expires_at` to `now + TTL` at the same epoch. Because
 every metadata write bumps `updated_at`, a live worker's issue
-always looks fresh to the staleness sweep.
+always looks fresh to the staleness sweep. If a retry starts in the
+same process, cleanup by the previous run can only remove a heartbeat
+that matches its own epoch and holder.
 <!-- Tested: test/reclaim.test.ts — "SIGKILL'd worker's lease is reclaimed within TTL + poll + tolerance, with audit" -->
 6. **Reclaim = epoch + 1, assignee overwrite, verify.** Takeover of an
 expired lease writes the epoch bump and the assignee overwrite in ONE

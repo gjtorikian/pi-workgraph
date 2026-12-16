@@ -449,7 +449,7 @@ export function registerWorkgraphTools(pi: ExtensionAPI): void {
         leaseEpochOf(cur) !== lease.epoch ||
         leaseHolderOf(cur) !== lease.actor.holder
       ) {
-        untrackLease(ctx.cwd, params.id);
+        untrackLease(ctx.cwd, lease, lease.actor);
         throw new FencingError(
           params.id,
           lease.epoch,
@@ -474,7 +474,7 @@ export function registerWorkgraphTools(pi: ExtensionAPI): void {
       }
       // Close as the actor stored at acquire time — never ambient identity.
       await close(ctx.cwd, params.id, params.reason, lease.actor.bdActor);
-      untrackLease(ctx.cwd, params.id);
+      untrackLease(ctx.cwd, lease, lease.actor);
       const reasonNote = params.reason ? `: ${params.reason}` : "";
       return textResult(`Closed ${params.id}${reasonNote}`, { id: params.id });
     },
@@ -731,6 +731,7 @@ export function registerWorkgraphTools(pi: ExtensionAPI): void {
       // escalated, ...), workgraph_approve would refuse it, and the
       // coordinator would never claim it — stranded outside the tool
       // surface. Read the prior phase first so the reset is audited.
+      const priorLease = getHeldLease(ctx.cwd, params.id);
       const priorPhase = phaseOf(await show(ctx.cwd, params.id));
       const resetsPhase =
         params.action === "release" &&
@@ -756,7 +757,7 @@ export function registerWorkgraphTools(pi: ExtensionAPI): void {
           `${OVERRIDE_CLOSE_PREFIX}${params.reason}`,
           actor.bdActor,
         );
-        untrackLease(ctx.cwd, params.id);
+        if (priorLease) untrackLease(ctx.cwd, priorLease, priorLease.actor);
         return textResult(
           `Override-closed ${params.id} (reason: ${params.reason}) — audited as ${actor.bdActor}.`,
           { id: params.id, action: params.action },
@@ -791,7 +792,7 @@ export function registerWorkgraphTools(pi: ExtensionAPI): void {
           actor.bdActor,
         );
       }
-      untrackLease(ctx.cwd, params.id);
+      if (priorLease) untrackLease(ctx.cwd, priorLease, priorLease.actor);
       return textResult(
         `Override-released ${params.id} back to the pool (reason: ${params.reason})` +
           (resetsPhase
