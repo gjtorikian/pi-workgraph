@@ -1,3 +1,23 @@
+## [0.7.0](https://github.com/gjtorikian/pi-workgraph/compare/v0.6.0...v0.7.0) (2026-12-15)
+
+### Features
+
+* **workers:** Extend implementation timeouts ([8fc272d](https://github.com/gjtorikian/pi-workgraph/commit/8fc272ddd866dfac53f193c4163ec89f5c2aaf2a))
+* **workspace:** Reopen retained workflow branches ([2be12f5](https://github.com/gjtorikian/pi-workgraph/commit/2be12f50761aff8f302ebf5c63d092308013a258))
+* Report usage for completed child runs ([337c390](https://github.com/gjtorikian/pi-workgraph/commit/337c390be1b42f32a6236be7a07565a76fc407a2))
+
+### Bug Fixes
+
+* **plan:** Preserve approved steps through dispatch ([a99add7](https://github.com/gjtorikian/pi-workgraph/commit/a99add761ca02cd57e7b6ee284165f418e168e6d))
+* **delivery:** Leave explicit pushes to the host ([cebe199](https://github.com/gjtorikian/pi-workgraph/commit/cebe199f7225fa2789470fe842bea4bee6506585))
+* **workspace:** Keep decisions on the same checkout ([acfb66c](https://github.com/gjtorikian/pi-workgraph/commit/acfb66c59cb19eae032f6e3fdd615a58adb8441c))
+* **check:** Retry failed baselines after resume ([050caeb](https://github.com/gjtorikian/pi-workgraph/commit/050caeb4be640c63221cc7cdf21dc5b212155835))
+
+### Documentation
+
+* Link the cross-repository development guide ([7e5a224](https://github.com/gjtorikian/pi-workgraph/commit/7e5a2243aeeb7637c8e4cdfe6602ea092cf0d1fd))
+
+
 ## [0.6.0](https://github.com/gjtorikian/pi-workgraph/compare/v0.5.0...v0.6.0) (2026-12-15)
 
 ### Features
