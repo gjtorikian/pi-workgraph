@@ -340,6 +340,7 @@ import {
   WORKGRAPH_LAST_VERDICT_KEY,
   WORKGRAPH_OUTCOME_KEY,
   WORKGRAPH_OUTCOME_STATUS_KEY,
+  WORKGRAPH_OPERATION_KEY,
   WORKGRAPH_PHASE_KEY,
   WORKGRAPH_PLAN_APPROVED_KEY,
   WORKGRAPH_PLAN_CRITIQUE_KEY,
@@ -1426,6 +1427,7 @@ export function registerCoordinator(
     const controller = new AbortController();
     checksInFlight.set(run, controller);
     try {
+      await noteOperation(run, "running checks");
       return await runCheck(spec, run.workspacePath ?? run.cwd, logPath, {
         signal: controller.signal,
       });
@@ -1904,6 +1906,8 @@ export function registerCoordinator(
     if (tree === undefined) return { unknown: "no base tree was recorded" };
     const known = await knownBaseReceipt(run, spec);
     if (known) return known;
+    await noteOperation(run, "checking base");
+    if (!stillHeld(run)) return "released";
     return inBaseWorktree(run, spec, (path) =>
       checkBaseIn(run, spec, tree, path),
     );
@@ -1947,6 +1951,8 @@ export function registerCoordinator(
     });
     const known = await knownBaseReceipt(run, spec);
     if (known !== undefined && !known.passed) return red(known);
+    await noteOperation(run, "testing against base");
+    if (!stillHeld(run)) return "released";
     const outcome = await inBaseWorktree<
       { ran: CheckRun } | { red: BaseReceipt } | Undetermined | "released"
     >(run, spec, async (path) => {
@@ -2292,6 +2298,41 @@ export function registerCoordinator(
           : "implementing"
         : run.phase;
     return { phase, executorId: run.executorId };
+  }
+
+  // Several long waits share the same durable phase. Give the board a
+  // start time independent of lease renewals and of the previous worker.
+  function operation(
+    run: CoordinatorRun,
+    phase: string,
+    name: string,
+    reason?: string,
+  ): Record<string, MetadataValue> {
+    return {
+      [WORKGRAPH_OPERATION_KEY]: JSON.stringify({
+        runId: run.workflowRunId,
+        leaseEpoch: run.lease.epoch,
+        phase,
+        name,
+        startedAt: new Date(nowFn()).toISOString(),
+        reason: reason?.slice(0, 2000),
+      }),
+    };
+  }
+
+  // Progress is observational. A missed update must never block judgment.
+  async function noteOperation(run: CoordinatorRun, name: string): Promise<void> {
+    if (!stillHeld(run)) return;
+    try {
+      await setMetadata(
+        run.cwd,
+        run.issue.id,
+        operation(run, statusDetail(run).phase, name),
+        run.actor.bdActor,
+      );
+    } catch (error) {
+      logSkipOnce(`could not report progress for ${run.issue.id}: ${error}`);
+    }
   }
 
   function wakeInbox(box: JudgmentInbox): void {
@@ -2665,6 +2706,7 @@ export function registerCoordinator(
 
     await transition(run.cwd, run.lease.issueId, "implementing", "verifying", {
       fields: {
+        ...operation(run, "verifying", "verifying"),
         ...bindingFields,
         [WORKGRAPH_AUTHOR_PROVENANCE_KEY]: JSON.stringify(msg.provenance),
       },
@@ -3139,6 +3181,7 @@ export function registerCoordinator(
     try {
       await transition(run.cwd, run.lease.issueId, "planning", "implementing", {
         fields: {
+          ...operation(run, "implementing", "implementing"),
           [WORKGRAPH_PLAN_SUMMARY_KEY]: planSummary(plan),
           [WORKGRAPH_PLANNER_PROVENANCE_KEY]: JSON.stringify(msg.provenance),
         },
@@ -3410,12 +3453,34 @@ export function registerCoordinator(
       },
       run.actor.bdActor,
     );
+    if (state.active !== run) return;
+    if (result.kind === "rejected" && result.message.retryable === false) {
+      await blockRejectedClaim(run, "implementing", result.message.reason);
+      return;
+    }
     await handBackAfterPlanning(
       run,
       result.kind === "rejected"
-        ? "implementer rejected the post-planning run"
+        ? result.message.reason
         : "implementer did not accept the post-planning run",
     );
+  }
+
+  /** A permanent refusal needs the operator, even after auto-planning.
+   * Fence before escalating, and retire this active slot as well as the
+   * judgment state that escalateRun normally cleans up. */
+  async function blockRejectedClaim(
+    run: CoordinatorRun,
+    phase: "planning" | "implementing",
+    reason: string,
+  ): Promise<void> {
+    if (await holdsRunLease(run) && state.active === run) {
+      await escalateRun(run, phase, reason);
+    } else {
+      untrackLease(run.cwd, run.lease, run.actor);
+    }
+    if (state.active === run) state.active = null;
+    if (heldRuns().length === 0) stopHeartbeat();
   }
 
   /**
@@ -3435,7 +3500,10 @@ export function registerCoordinator(
     await setMetadata(
       run.cwd,
       run.lease.issueId,
-      { [WORKGRAPH_PHASE_KEY]: "ready" },
+      {
+        [WORKGRAPH_PHASE_KEY]: "ready",
+        ...operation(run, "ready", "retrying", reason),
+      },
       run.actor.bdActor,
     );
     try {
@@ -3458,10 +3526,10 @@ export function registerCoordinator(
 
   /**
    * Whether this run still holds its lease in the STORE and is still the
-   * run the issue records — the store half of the fencing triple, for the
-   * critique exits that have no completion message to fence.
+   * run the issue records. A refusal or an abandoned critique has no
+   * completion message to fence.
    */
-  async function holdsPlanningLease(run: CoordinatorRun): Promise<boolean> {
+  async function holdsRunLease(run: CoordinatorRun): Promise<boolean> {
     if (!(await verifyHolding(run.cwd, run.lease, run.actor.holder)))
       return false;
     const cur = await show(run.cwd, run.lease.issueId);
@@ -3577,6 +3645,8 @@ export function registerCoordinator(
       // What the implementer would receive — the critic judges exactly that.
       plan: renderPlan(pending.plan),
     };
+    await noteOperation(run, "reviewing plan");
+    if (box.closed || state.active !== run) return { kind: "abandon" };
     const result = await requestRun(pi.events, request, {
       timeoutMs: config.acceptTimeoutMs,
       onInvalid,
@@ -3735,7 +3805,7 @@ export function registerCoordinator(
       // No completion fenced this exit (no executor, rejection, timeout,
       // internal error), or it was fenced a wait ago: confirm the lease in
       // the store before writing a park over the issue.
-      if (!(await holdsPlanningLease(run))) {
+      if (!(await holdsRunLease(run))) {
         if (box.closed) return;
         // Lease lost: dropped by critiqueThenPark's cleanup, not parked.
         delete run.pendingPlan;
@@ -4015,7 +4085,7 @@ export function registerCoordinator(
   ): Promise<boolean> {
     try {
       await escalate(run.cwd, run.lease.issueId, expect, {
-        fields,
+        fields: { ...fields, ...operation(run, "escalated", "stopped", reason) },
         actor: run.actor.bdActor,
       });
     } catch (e) {
@@ -4205,6 +4275,7 @@ export function registerCoordinator(
     try {
       await transition(run.cwd, run.lease.issueId, "reviewing", "revising", {
         fields: {
+          ...operation(run, "revising", "revising"),
           [WORKGRAPH_ATTEMPT_KEY]: String(attempt + 1),
           [WORKGRAPH_FAILURE_FINGERPRINT_KEY]: fingerprint,
           [WORKGRAPH_LAST_VERDICT_KEY]: summary,
@@ -4703,6 +4774,8 @@ export function registerCoordinator(
       artifacts: author.artifacts,
       ...(run.plan ? { plan: run.plan } : {}),
     };
+    await noteOperation(run, "finalizing");
+    if (box.closed) return false;
     const result = await requestRun(pi.events, request, {
       timeoutMs: config.acceptTimeoutMs,
       onInvalid,
@@ -4863,7 +4936,10 @@ export function registerCoordinator(
       bindingMode !== "off" || run.bar.policy.gates.check !== "off";
     try {
       await transition(run.cwd, run.lease.issueId, "reviewing", "verifying", {
-        fields: { [WORKGRAPH_LAST_VERDICT_KEY]: summary },
+        fields: {
+          ...operation(run, "verifying", "verifying"),
+          [WORKGRAPH_LAST_VERDICT_KEY]: summary,
+        },
         actor: run.actor.bdActor,
       });
       run.phase = "verifying";
@@ -5634,6 +5710,8 @@ export function registerCoordinator(
       }
 
       // ---- select an independent review executor ----
+      await noteOperation(run, "waiting for reviewer");
+      if (box.closed) return;
       const offers = await discoverExecutors(pi.events, {
         timeoutMs: config.discoveryTimeoutMs,
         now: nowFn,
@@ -5672,6 +5750,7 @@ export function registerCoordinator(
       }
 
       // ---- request the review ----
+      await noteOperation(run, "independent review");
       if (box.closed) return;
       const reviewRequest: RunRequestT & {
         artifacts: string[];
@@ -5959,6 +6038,8 @@ export function registerCoordinator(
       const asked = recheckBlockers(cited);
       let recheck: RecheckOutcome | undefined;
       if (asked.length > 0) {
+        await noteOperation(run, "rechecking blockers");
+        if (box.closed) return;
         recheck = await requestRecheck(
           run,
           box,
@@ -6535,6 +6616,7 @@ export function registerCoordinator(
         claimPhase,
         {
           fields: {
+            ...operation(run, claimPhase, claimPhase),
             [WORKGRAPH_WORKFLOW_RUN_ID_KEY]: workflowRunId,
             [WORKGRAPH_EXECUTOR_ID_KEY]: selected.executorId,
             [WORKGRAPH_ATTEMPT_KEY]: "1",
@@ -6638,11 +6720,6 @@ export function registerCoordinator(
     }
     if (state.active !== run || run.phase !== "requested") return;
 
-    // Reject/timeout → release promptly (audited with the reason); the
-    // issue returns to the ready pool for whatever executor shows up next.
-    state.active = null;
-    if (heldRuns().length === 0) stopHeartbeat();
-    clearLeaseStatus(ctx);
     await recordLeaseEvent(
       ctx.cwd,
       result.kind === "rejected" ? "executor-rejected" : "accept-timeout",
@@ -6656,13 +6733,31 @@ export function registerCoordinator(
       },
       actor.bdActor,
     );
+    if (state.active !== run || run.phase !== "requested") return;
+    clearLeaseStatus(ctx);
+    if (result.kind === "rejected" && result.message.retryable === false) {
+      await blockRejectedClaim(run, claimPhase, result.message.reason);
+      return;
+    }
+    state.active = null;
+    if (heldRuns().length === 0) stopHeartbeat();
     // Back to the pool. A deliberate RAW write, not a LEGAL edge:
     // implementing → ready is the never-started recovery path, owned by the
     // coordinator with its own audit (like lease loss and human override).
     await setMetadata(
       ctx.cwd,
       run.issue.id,
-      { [WORKGRAPH_PHASE_KEY]: "ready" },
+      {
+        [WORKGRAPH_PHASE_KEY]: "ready",
+        ...operation(
+          run,
+          "ready",
+          "retrying",
+          result.kind === "rejected"
+            ? result.message.reason
+            : "executor did not respond in time",
+        ),
+      },
       actor.bdActor,
     );
     try {

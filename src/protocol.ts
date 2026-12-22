@@ -270,6 +270,8 @@ export const RunRejected = Type.Object({
   leaseEpoch: Type.Number(),
   executorId: Type.String(),
   reason: Type.String(),
+  /** False when another claim cannot repair the refusal. Omitted means retry. */
+  retryable: Type.Optional(Type.Boolean()),
 });
 export type RunRejectedT = Static<typeof RunRejected>;
 

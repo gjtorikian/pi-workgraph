@@ -14,6 +14,9 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { centralKey, resolveRepoRoot } from "../store.ts";
 
+/** Retrying a claim cannot fix a broken workspace invariant. */
+export class WorkspaceConflict extends Error {}
+
 export interface WorkflowWorkspace {
   repoPath: string;
   path: string;
@@ -100,15 +103,15 @@ export function workflowWorkspace(
       !workspace.branch ||
       !workspace.baseRevision
     ) {
-      throw new Error(
+      throw new WorkspaceConflict(
         "workflow workspace manifest does not match this repository",
       );
     }
   } else {
     if (existsSync(receipt))
-      throw new Error("retained workflow is missing its workspace manifest");
+      throw new WorkspaceConflict("retained workflow is missing its workspace manifest");
     if (!create)
-      throw new Error(
+      throw new WorkspaceConflict(
         "workflow has no implementation worktree to review or publish",
       );
     workspace = {
@@ -130,14 +133,14 @@ export function workflowWorkspace(
   let restoring: string | undefined;
   if (!existsSync(checkout)) {
     if (!create)
-      throw new Error(
+      throw new WorkspaceConflict(
         "workflow worktree is missing; refusing to review or publish the source checkout",
       );
     if (existsSync(receipt)) {
       // Never infer cleanup from a missing directory. The receipt pins the
       // local ref independently of the PR's (possibly different) branch.
       if (!lstatSync(receipt).isFile() || !lstatSync(file).isFile())
-        throw new Error("invalid workflow cleanup receipt");
+        throw new WorkspaceConflict("invalid workflow cleanup receipt");
       const saved = JSON.parse(readFileSync(receipt, "utf8"));
       if (
         saved?.version !== 1 ||
@@ -153,7 +156,9 @@ export function workflowWorkspace(
         git(root, "rev-parse", "--verify", `refs/heads/${branch}`) !==
           saved.head
       )
-        throw new Error("retained workflow branch or cleanup receipt changed");
+        throw new WorkspaceConflict(
+          "retained workflow branch or cleanup receipt changed",
+        );
       git(
         root,
         "-c",
@@ -181,16 +186,23 @@ export function workflowWorkspace(
   // The manifest names the checkout, so make sure that the checkout is a
   // worktree of this repository before a role works in it.
   if (commonDir(checkout) !== common) {
-    throw new Error(
+    throw new WorkspaceConflict(
       "workflow worktree belongs to a different repository; refusing to continue",
     );
   }
-  if (git(checkout, "symbolic-ref", "--short", "HEAD") !== workspace.branch) {
-    throw new Error("workflow worktree changed branches; refusing to continue");
+  if (
+    git(checkout, "rev-parse", "--symbolic-full-name", "HEAD") !==
+    `refs/heads/${workspace.branch}`
+  ) {
+    throw new WorkspaceConflict(
+      `workflow worktree changed branches. Preserve your edits and restore ${workspace.branch} before resuming.`,
+    );
   }
   if (restoring) {
     if (git(checkout, "rev-parse", "HEAD") !== restoring)
-      throw new Error("retained workflow branch changed during restore");
+      throw new WorkspaceConflict(
+        "retained workflow branch changed during restore",
+      );
     unlinkSync(receipt);
   }
   return workspace;

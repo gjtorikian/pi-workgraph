@@ -1588,6 +1588,7 @@ issue metadata:
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `workgraph_lifecycle_version`   | Lifecycle schema version, initially `1`                                                                                     |
 | `workgraph_phase`               | `draft`, `ready`, `planning`, `plan_review`, `implementing`, `reviewing`, `revising`, `verifying`, `accepted`, or `escalated` |
+| `workgraph_operation`           | Display-only JSON with the operation, start time and optional failure reason. Read only for the matching run, lease epoch and phase. |
 | `workgraph_workflow_run_id`     | Stable ID covering planning, implementation, and all judgment/revision attempts for one claim                               |
 | `workgraph_executor_id`         | Selected executor adapter                                                                                                   |
 | `workgraph_attempt`             | Current implementation/revision attempt number                                                                              |

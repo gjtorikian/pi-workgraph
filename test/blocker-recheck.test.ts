@@ -623,9 +623,21 @@ describe("the citation check in the judgment loop", () => {
 
 describe("the blocker recheck in the judgment loop", () => {
   it("keep: the blocker stands and the issue goes to revising, after a review and then a recheck", async () => {
-    const t = setUp("brkeep", [{ verdict: ONE_BLOCKER }, { recheck: KEEP }, { verdict: CLEAN }]);
+    const operations: string[] = [];
+    const record = () => {
+      const raw = t.repo.showIssue(t.id).metadata?.workgraph_operation;
+      operations.push(JSON.parse(String(raw)).name);
+    };
+    const t = setUp("brkeep", [
+      { verdict: ONE_BLOCKER, onRequest: record },
+      { recheck: KEEP, onRequest: record },
+      { verdict: CLEAN, onRequest: record },
+    ], { revision: { onRequest: record } });
     try {
       await drive(t.mock, t.ectx.ctx);
+      expect(operations).toEqual([
+        "independent review", "rechecking blockers", "revising", "independent review",
+      ]);
 
       expect(sequence(t.fake)).toEqual(["implementer", "review", "recheck", "revision", "review"]);
       expect(await audits(t.repo.dir, t.id, "revision-requested")).toHaveLength(1);

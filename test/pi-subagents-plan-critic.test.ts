@@ -419,8 +419,10 @@ describe("buildSubagentTask for a plan critic", () => {
       "Keep the plan concise. Include exact constraints, fixtures and checks. Refer to files for longer examples. The full plan must fit 48000 characters, with at most 50 steps and 20 file targets per step.",
       "In each step's targets, list the repository-relative file paths the step expects to change (a directory covers everything under it). Once the plan is approved, a change to a file outside those paths is flagged as out of scope; test files, and a lockfile beside a changed manifest, are exempt.",
     ].join("\n"),
-    implementer:
+    implementer: [
       "Implement and validate the changes. Leave the result in this workspace for independent review and subsequent workflow stages.",
+      "Stay on the current branch. Workgraph retains this checkout for later steps. If the requested PR has a different base, report the mismatch before editing. Do not switch branches or detach HEAD.",
+    ].join("\n"),
     reviewer:
       "You are an INDEPENDENT reviewer: evaluate the implementation against the acceptance criteria and report your verdict as structured output matching the provided schema.",
   };

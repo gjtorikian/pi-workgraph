@@ -52,6 +52,7 @@ import {
 } from "../src/protocol.ts";
 import { implementationTimeoutMs, setImplementationTimeout } from "../src/implementation-timeout.ts";
 import { closeWorkspace, initWorkspaceSync } from "../src/store.ts";
+import { workflowWorkspace } from "../src/adapters/workspace.ts";
 import { preProofConfig } from "./helpers/config.ts";
 import { installFakeSubagents } from "./helpers/fake-subagents.ts";
 import { asExtensionAPI, makeMockPi, type MockPi } from "./helpers/mock-pi.ts";
@@ -425,6 +426,7 @@ describe("implementer round-trip", () => {
       expect(String(params.task)).toContain("wire the flux capacitor");
       expect(String(params.task)).toContain("the capacitor fluxes");
       expect(String(params.task)).toContain("Do not close or release");
+      expect(String(params.task)).toContain("Do not switch branches or detach HEAD");
 
       const accepted = busOn(mock, CH.runAccepted);
       expect(accepted).toHaveLength(1);
@@ -1284,6 +1286,31 @@ it("keeps every downstream role in the implementation worktree", async () => {
 });
 
 describe("workspace routing", () => {
+  it("reports branch drift as permanent without touching the retained checkout", () => {
+    const request = makeRunRequest({ workflowRunId: "workgraph-run/drift" });
+    const ws = workflowWorkspace(SUITE_REPO, request.workflowRunId, request.issue.id, true);
+    const git = (...args: string[]) =>
+      execFileSync("git", args, { cwd: ws.path, encoding: "utf8" }).trim();
+    const { mock, bridge } = makeBridgeHarness();
+    try {
+      git("switch", "-qc", "other");
+      writeFileSync(join(ws.path, "edits"), "saved");
+      mock.events.emit(CH.runRequest, request);
+      expect(busOn(mock, CH.runRejected)).toEqual([
+        expect.objectContaining({
+          reason: expect.stringContaining(ws.branch),
+          retryable: false,
+        }),
+      ]);
+      expect(busOn(mock, UPSTREAM_EVENTS.request)).toHaveLength(0);
+      expect(git("branch", "--show-current")).toBe("other");
+      expect(readFileSync(join(ws.path, "edits"), "utf8")).toBe("saved");
+    } finally {
+      bridge.teardown();
+      rmSync(ws.path, { recursive: true, force: true });
+    }
+  });
+
   it("rejects an implementer whose repository path is not a git repository", () => {
     const dir = mkdtempSync(join(tmpdir(), "bridge-nogit-"));
     const { mock, bridge } = makeBridgeHarness();

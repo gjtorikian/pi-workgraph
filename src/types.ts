@@ -91,6 +91,8 @@ export function newWorkflowRunId(): string {
  * is persisted BEFORE a run request is emitted, so a crash between claim and
  * accept is reconcilable (phase 4) and never orphans silently.
  */
+/** Current operation within a phase, bound to one lease. Display only. */
+export const WORKGRAPH_OPERATION_KEY = "workgraph_operation";
 export const WORKGRAPH_PHASE_KEY = "workgraph_phase";
 export const WORKGRAPH_WORKFLOW_RUN_ID_KEY = "workgraph_workflow_run_id";
 export const WORKGRAPH_EXECUTOR_ID_KEY = "workgraph_executor_id";

@@ -475,6 +475,43 @@ describe("coordinator: drain through the fake executor", () => {
 // ---------------------------------------------------------------------------
 
 describe("coordinator: reject and timeout release", () => {
+  it("escalates a permanent rejection once and releases the slot", async () => {
+    resetLeasesForTest();
+    const graph = makeScratchGraph({ prefix: "conflict", seed: 1 });
+    const id = graph.seededIds[0]!;
+    const { mock, coordinator } = makeHarness();
+    const fake = installFakeExecutor(mock.events, {
+      roleScripts: {
+        implementer: { behavior: "reject", retryable: false, rejectReason: "branch drift" },
+      },
+    });
+    const ectx = makeEventContext(graph.dir);
+    try {
+      for (let tick = 0; tick < 2; tick++) {
+        await settle(mock, ectx.ctx);
+        await mock.flushEvents();
+      }
+      expect(fake.requests.map((r) => r.role)).toEqual(["implementer"]);
+      expect(graph.showIssue(id).status).toBe("blocked");
+      expect(metadataOf(graph, id)[WORKGRAPH_PHASE_KEY]).toBe("escalated");
+      expect(coordinator.current()).toBeNull();
+      expect(heldLeases(graph.dir)).toHaveLength(0);
+      const comments = await listComments(graph.dir, id);
+      expect(JSON.parse(String(metadataOf(graph, id).workgraph_operation))).toMatchObject({
+        phase: "escalated", name: "stopped", reason: "branch drift",
+      });
+      for (const kind of ["executor-rejected", "escalated"]) {
+        const events = comments.filter((c) => c.text.startsWith(`workgraph-lease ${kind} `));
+        expect(events).toHaveLength(1);
+        expect(events[0]!.text).toContain("branch drift");
+      }
+    } finally {
+      fake.uninstall();
+      await coordinator.teardown(ectx.ctx);
+      graph.cleanup();
+    }
+  }, 30_000);
+
   it("an executor rejection releases the claim promptly, reason audited", async () => {
     resetLeasesForTest();
     const graph = makeScratchGraph({ prefix: "coordrj", seed: 1 });
@@ -500,6 +537,9 @@ describe("coordinator: reject and timeout release", () => {
       const rejections = comments.filter((c) =>
         c.text.startsWith("workgraph-lease executor-rejected "),
       );
+      expect(JSON.parse(String(metadataOf(graph, id).workgraph_operation))).toMatchObject({
+        phase: "ready", name: "retrying", reason: "at-capacity",
+      });
       expect(rejections).toHaveLength(1);
       expect(rejections[0]!.text).toContain('"reason":"at-capacity"');
       // …and the lease release itself is audited too.

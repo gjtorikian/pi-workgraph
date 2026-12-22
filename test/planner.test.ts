@@ -341,6 +341,37 @@ describe("planning phase edges", () => {
 // ---------------------------------------------------------------------------
 
 describe("coordinator planner tier", () => {
+  it("escalates a permanent rejection once and releases the slot", async () => {
+    resetLeasesForTest();
+    const graph = makeScratchGraph({ prefix: "conflict", seed: 1 });
+    const id = graph.seededIds[0]!;
+    approve(graph, id);
+    const { mock, coordinator } = makeHarness();
+    const fake = installFakeExecutor(mock.events, {
+      roles: ["planner", "implementer", "reviewer"],
+      roleScripts: {
+        planner: { provenance: PLAN_PROV, plan: PLAN },
+        implementer: { behavior: "reject", retryable: false, rejectReason: "branch drift" },
+      },
+    });
+    const ectx = makeEventContext(graph.dir);
+    try {
+      for (let tick = 0; tick < 2; tick++) {
+        await settle(mock, ectx.ctx);
+        await mock.flushEvents();
+      }
+      expect(fake.requests.map((r) => r.role)).toEqual(["planner", "implementer"]);
+      expect(graph.showIssue(id).status).toBe("blocked");
+      expect(metadataOf(graph, id)[WORKGRAPH_PHASE_KEY]).toBe("escalated");
+      expect(coordinator.current()).toBeNull();
+      expect(heldLeases(graph.dir)).toHaveLength(0);
+    } finally {
+      fake.uninstall();
+      await coordinator.teardown(ectx.ctx);
+      graph.cleanup();
+    }
+  }, 30_000);
+
   it("plans, then implements with the plan attached, then judges and closes", async () => {
     resetLeasesForTest();
     const graph = makeScratchGraph({ prefix: "plok", seed: 1 });

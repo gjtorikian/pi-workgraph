@@ -72,6 +72,7 @@ export interface RoleScript {
   provenance?: RunCompletedT["provenance"];
   artifacts?: string[];
   rejectReason?: string;
+  retryable?: boolean;
   /** Reported as the completion's `workspace` (where the work is). */
   workspace?: FakeWorkspace;
   /**
@@ -354,6 +355,7 @@ export function installFakeExecutor(
           issueId: msg.issue.id,
           leaseEpoch: msg.leaseEpoch,
           executorId,
+          ...(script.retryable === false ? { retryable: false } : {}),
           reason: script.rejectReason ?? opts.rejectReason ?? "at-capacity",
         });
         return;

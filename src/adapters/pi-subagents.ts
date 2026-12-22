@@ -67,7 +67,11 @@ import {
 } from "../protocol.ts";
 import { DEFAULT_WORKFLOW_CLASS, type WorkflowClassT } from "../types.ts";
 import { ISSUE_HALT_EVENT, issueHaltNotice, renderDecision } from "../issue-control.ts";
-import { workflowWorkspace, type WorkflowWorkspace } from "./workspace.ts";
+import {
+  WorkspaceConflict,
+  workflowWorkspace,
+  type WorkflowWorkspace,
+} from "./workspace.ts";
 import { supervisorQuestion } from "./subagent-decision.ts";
 
 export const PI_SUBAGENTS_EXECUTOR_ID = "pi-subagents";
@@ -661,6 +665,7 @@ export function buildSubagentTask(msg: ReviewRequest): string {
     lines.push(
       "",
       "Implement and validate the changes. Leave the result in this workspace for independent review and subsequent workflow stages.",
+      "Stay on the current branch. Workgraph retains this checkout for later steps. If the requested PR has a different base, report the mismatch before editing. Do not switch branches or detach HEAD.",
     );
   }
   if (msg.outputSchema !== undefined) {
@@ -1044,7 +1049,7 @@ export function registerPiSubagentsExecutor(
       }
       if (msg.executorId !== PI_SUBAGENTS_EXECUTOR_ID) return; // not for us
 
-      const reject = (reason: string): void => {
+      const reject = (reason: string, retryable = true): void => {
         pi.events.emit(CH.runRejected, {
           ...newEnvelope(nowFn),
           inReplyTo: msg.messageId,
@@ -1053,6 +1058,7 @@ export function registerPiSubagentsExecutor(
           leaseEpoch: msg.leaseEpoch,
           executorId: PI_SUBAGENTS_EXECUTOR_ID,
           reason,
+          ...(!retryable ? { retryable } : {}),
         });
       };
 
@@ -1132,7 +1138,9 @@ export function registerPiSubagentsExecutor(
       ) {
         try {
           if (!msg.workspace.repoPath)
-            throw new Error("workflow request is missing its repository path");
+            throw new WorkspaceConflict(
+              "workflow request is missing its repository path",
+            );
           workspace = workflowWorkspace(
             msg.workspace.repoPath,
             msg.workspace.sourceWorkflowRunId ?? msg.workflowRunId,
@@ -1140,7 +1148,10 @@ export function registerPiSubagentsExecutor(
             msg.role === "implementer",
           );
         } catch (error) {
-          reject(error instanceof Error ? error.message : String(error));
+          reject(
+            error instanceof Error ? error.message : String(error),
+            !(error instanceof WorkspaceConflict || error instanceof SyntaxError),
+          );
           return;
         }
       }
