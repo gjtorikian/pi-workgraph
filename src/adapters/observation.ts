@@ -1,3 +1,6 @@
+import { closeSync, constants, fstatSync, openSync, readSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, sep } from "node:path";
+
 // A deliberately narrow projection of pi-subagents result.messages.
 // A tool result may also contain images, provider metadata and raw model
 // reasoning. Never forward the upstream object itself to an observer.
@@ -52,4 +55,74 @@ export function publicChildEvents(value: unknown) {
     }
   }
   return events.slice(-96);
+}
+
+// Metering is independent of the bounded public transcript. A model can
+// switch between turns and one tool-using execution can have many calls.
+// Never send message content, IDs, headers, provider errors or reasoning.
+function messageCalls(value: unknown) {
+  const child = object(value);
+  if (!Array.isArray(child.messages)) return [];
+  const count = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+  const calls = [];
+  for (const entry of child.messages) {
+    const msg = object(entry);
+    if (msg.role !== "assistant") continue;
+    const u = object(msg.usage);
+    const cost = object(u.cost).total;
+    calls.push({
+      model: text(msg.model, 200) || text(child.model, 200) || undefined,
+      provider: text(msg.provider, 100) || undefined,
+      timestamp: count(msg.timestamp),
+      stopReason: ["stop", "error", "aborted", "toolUse", "length"].includes(String(msg.stopReason))
+        ? text(msg.stopReason, 16) : undefined,
+      input: count(u.input),
+      output: count(u.output),
+      cacheRead: count(u.cacheRead),
+      cacheWrite: count(u.cacheWrite),
+      usd: typeof cost === "number" && Number.isFinite(cost) && cost > 0 ? cost : undefined,
+    });
+  }
+  return calls;
+}
+
+// pi-subagents compacts finished foreground results by removing messages.
+// Its child sessions live below <parent without .jsonl>/<run>/... . Never
+// inspect paths outside this Pi session or accept a partial/resumed ledger.
+export function publicChildCalls(value: unknown, parent?: string) {
+  const calls = messageCalls(value);
+  if (calls.length || !parent || !isAbsolute(parent) || !parent.endsWith(".jsonl")) return calls;
+  const child = object(value);
+  const file = child.sessionFile ?? child.sessionPath;
+  const total = publicChildUsage(child);
+  if (!total || typeof file !== "string" || !isAbsolute(file) || !file.endsWith(".jsonl")) return calls;
+  let fd: number | undefined;
+  try {
+    const name = basename(parent, ".jsonl");
+    if (!name || name === "." || name === "..") return calls;
+    const root = join(realpathSync(dirname(parent)), name);
+    const source = realpathSync(file);
+    if (!source.startsWith(root + sep) || source !== file) return calls;
+    fd = openSync(source, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const st = fstatSync(fd);
+    if (!st.isFile() || st.uid !== process.getuid?.() || st.size > 16 * 1024 * 1024) return calls;
+    const bytes = Buffer.alloc(st.size);
+    if (readSync(fd, bytes, 0, st.size, 0) !== st.size) return calls;
+    const recovered: typeof calls = [];
+    for (const line of bytes.toString("utf8").split("\n")) {
+      if (!line) continue;
+      const row = object(JSON.parse(line));
+      if (row.type === "message") {
+        recovered.push(...messageCalls({ model: child.model, messages: [row.message] }));
+      }
+    }
+    const tokens = recovered.reduce((n, c) => n + (c.input ?? 0) + (c.output ?? 0) +
+      (c.cacheRead ?? 0) + (c.cacheWrite ?? 0), 0);
+    const usd = recovered.reduce((n, c) => n + (c.usd ?? 0), 0);
+    return tokens === total.tokens && Math.abs(usd - (total.usd ?? 0)) < 1e-8 ? recovered : calls;
+  } catch {
+    return calls;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
 }

@@ -94,7 +94,11 @@ export default function piWorkgraph(pi: ExtensionAPI): void {
   // is registered BEFORE the coordinator's, so a configured bridge's bus
   // subscriptions exist before the first reconciliation/discovery pass.
   let subagentsRegistered = false;
-  pi.on("session_start", () => {
+  let parentSession: string | undefined;
+  pi.on("session_start", (_event, ctx) => {
+    if (process.env.WORKGRAPH_OBSERVE_CHILDREN === "1") {
+      parentSession = ctx.sessionManager.getSessionFile();
+    }
     if (subagentsRegistered) return;
     if (resolveConfigWithoutPolicy(pi).subagentsExecutor?.enabled !== true) {
       return;
@@ -102,6 +106,7 @@ export default function piWorkgraph(pi: ExtensionAPI): void {
     subagentsRegistered = true;
     registerPiSubagentsExecutor(pi, {
       getConfig: () => resolveConfigWithoutPolicy(pi),
+      parentSession: () => parentSession,
     });
   });
 

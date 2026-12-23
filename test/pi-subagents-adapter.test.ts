@@ -14,6 +14,7 @@ import { execFileSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -69,6 +70,7 @@ interface BridgeHarness {
 function makeBridgeHarness(
   overrides: Partial<WorkgraphConfig> = {},
   probe: () => string | undefined = () => "0.34.8",
+  parentSession?: () => string | undefined,
 ): BridgeHarness {
   const mock = makeMockPi();
   const warnings: string[] = [];
@@ -76,6 +78,7 @@ function makeBridgeHarness(
   const bridge = registerPiSubagentsExecutor(asExtensionAPI(mock), {
     getConfig: () => config,
     probeVersion: probe,
+    parentSession,
     warn: (message) => warnings.push(message),
   });
   return { mock, bridge, warnings, config };
@@ -951,6 +954,46 @@ describe("serial foreground execution", () => {
     } finally {
       fake.uninstall();
       bridge.teardown();
+    }
+  });
+
+  it("reports compacted child calls in bounded batches before the final total", () => {
+    const previous = process.env.WORKGRAPH_OBSERVE_CHILDREN;
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "workgraph-observer-")));
+    const { mock, bridge } = makeBridgeHarness({}, undefined, () => join(root, "parent.jsonl"));
+    const fake = installFakeSubagents(mock.events, { script: { mode: "stall" } });
+    try {
+      process.env.WORKGRAPH_OBSERVE_CHILDREN = "1";
+      const dir = join(root, "parent", "worker", "run-0");
+      mkdirSync(dir, { recursive: true });
+      const sessionFile = join(dir, "session.jsonl");
+      const row = JSON.stringify({ type: "message", message: {
+        role: "assistant", model: "observed", content: "private-transcript",
+        usage: { input: 1, output: 2, cost: { total: .01 } },
+      } });
+      writeFileSync(sessionFile, (row + "\n").repeat(21));
+      mock.events.emit(CH.runRequest, makeRunRequest({ role: "planner" }));
+      fake.emitRawResponse({
+        requestId: fake.requests[0]!.requestId,
+        result: { details: { results: [
+          { exitCode: 0, sessionFile, usage: { input: 21, output: 42, cost: .21 } },
+        ] } },
+      });
+      const packets = busOn(mock, "workgraph:observer:child");
+      expect(packets).toMatchObject([
+        { role: "planner", offset: 0, calls: expect.any(Array) },
+        { offset: 20, calls: [{ model: "observed", usd: .01 }] },
+        { callCount: 21, usage: { tokens: 63, usd: .21 } },
+        { source: sessionFile, callsReported: true },
+      ]);
+      expect(JSON.stringify(packets)).not.toContain("private-transcript");
+      for (const packet of packets) expect(JSON.stringify(packet).length).toBeLessThan(32000);
+    } finally {
+      if (previous === undefined) delete process.env.WORKGRAPH_OBSERVE_CHILDREN;
+      else process.env.WORKGRAPH_OBSERVE_CHILDREN = previous;
+      fake.uninstall();
+      bridge.teardown();
+      rmSync(root, { recursive: true, force: true });
     }
   });
 

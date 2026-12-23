@@ -1824,6 +1824,20 @@ offer and holds zero bus subscriptions (a double gate — index.ts never
 calls the register function, and the register function re-checks config
 itself).
 
+Hosts that set `WORKGRAPH_OBSERVE_CHILDREN=1` receive usage on
+`workgraph:observer:child` at worker completion. Each `calls` packet has
+an `offset` and up to 20 assistant turns with the observed model, provider,
+timestamp, stop reason, token counts and estimated USD when available.
+The final `usage` packet gives the execution total and `callCount`. Count
+the turns once and use the total as a fallback if the turns are incomplete.
+The usage packets exclude prompts, responses and tool contents.
+
+If pi-subagents removes messages from a completed result, the adapter
+can recover counters from the child session below the current Pi session.
+It checks the file owner, limits reads to 16 MiB and requires the token
+and cost sums to match the worker total. If any check fails, the adapter
+keeps the total alone. This observation is optional and cannot fail a run.
+
 Bridge semantics:
 
 - **Supervisor decisions pause the workflow.** A detached child produces an

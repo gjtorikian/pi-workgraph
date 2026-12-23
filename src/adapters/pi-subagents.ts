@@ -35,7 +35,7 @@
  *     effective model can differ from the requested one — see
  *     {@link splitProvider}.
  */
-import { publicChildEvents, publicChildUsage } from "./observation.ts";
+import { publicChildCalls, publicChildEvents, publicChildUsage } from "./observation.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -197,6 +197,8 @@ export const PI_SUBAGENTS_BACKGROUND_TIMEOUT_MS = 7_200_000;
 export const PI_SUBAGENTS_PRIORITY = 10;
 
 export interface PiSubagentsDeps {
+  /** Session path supplied by Pi itself, never by a worker. */
+  parentSession?: () => string | undefined;
   /** Effective config; resolved lazily (flags are not readable at load). */
   getConfig: () => WorkgraphConfig;
   /** Clock injection for tests (default Date.now). */
@@ -1296,14 +1298,24 @@ export function registerPiSubagentsExecutor(
         leaseEpoch: run.leaseEpoch,
       };
       const usage = publicChildUsage(result);
-      if (usage) pi.events.emit("workgraph:observer:child", { ...identity, usage });
+      // Keep each observer packet below the RPC status limit. The final
+      // aggregate remains authoritative for older hosts and partial results.
+      const calls = publicChildCalls(result, deps.parentSession?.());
+      for (let offset = 0; offset < calls.length; offset += 20) {
+        pi.events.emit("workgraph:observer:child", {
+          ...identity, offset, calls: calls.slice(offset, offset + 20),
+        });
+      }
+      if (usage) pi.events.emit("workgraph:observer:child", {
+        ...identity, usage, callCount: calls.length,
+      });
       const events = publicChildEvents(result);
       if (events.length > 0) {
         for (const message of events) {
           pi.events.emit("workgraph:observer:child", { ...identity, message });
         }
       } else if (typeof source === "string") {
-        pi.events.emit("workgraph:observer:child", { ...identity, source });
+        pi.events.emit("workgraph:observer:child", { ...identity, source, callsReported: calls.length > 0 });
       } else if (Array.isArray(snapshot?.recentTools) && snapshot.recentTools.length) {
         const tools = snapshot.recentTools.slice(-8).map(({ tool, args, endMs }) => ({
           tool: typeof tool === "string" ? tool.slice(0, 100) : undefined,
