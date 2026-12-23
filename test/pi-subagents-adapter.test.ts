@@ -400,6 +400,33 @@ describe("implementer round-trip", () => {
     }
   });
 
+  it("starts on the pinned commit without switching the source or rebasing a retained workspace", () => {
+    const { mock, bridge } = makeBridgeHarness();
+    const fake = installFakeSubagents(mock.events, { script: { finalOutput: "done" } });
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+    const original = git(SUITE_REPO, "rev-parse", "HEAD");
+    const pin = git(SUITE_REPO, "-c", "user.name=Test", "-c", "user.email=test@example.com",
+      "-c", "commit.gpgsign=false", "commit-tree", "HEAD^{tree}", "-p", original, "-m", "Review");
+    try {
+      const request = makeRunRequest({
+        workflowRunId: "workgraph-run/pinned",
+        workspace: { repoPath: SUITE_REPO, baseRevision: pin, requiresIsolation: true },
+      });
+      mock.events.emit(CH.runRequest, request);
+      const checkout = String(fake.requests[0]!.params.cwd);
+      expect(git(checkout, "rev-parse", "HEAD")).toBe(pin);
+      expect(git(SUITE_REPO, "rev-parse", "HEAD")).toBe(original);
+      expect(workflowWorkspace(SUITE_REPO, request.workflowRunId, request.issue.id, true, original).baseRevision).toBe(pin);
+      for (const invalid of ["HEAD", "a".repeat(40), git(SUITE_REPO, "rev-parse", "HEAD^{tree}")]) {
+        expect(() => workflowWorkspace(SUITE_REPO, "missing", "bad", true, invalid)).toThrow(/pinned workspace commit/);
+      }
+    } finally {
+      fake.uninstall();
+      bridge.teardown();
+    }
+  });
+
   it("request → upstream worker launch → accepted → completed with REPORTED provenance", () => {
     const { mock, bridge } = makeBridgeHarness();
     const fake = installFakeSubagents(mock.events, {

@@ -405,6 +405,25 @@ describe("coordinator: no executor, no claim", () => {
 // ---------------------------------------------------------------------------
 
 describe("coordinator: drain through the fake executor", () => {
+  it("passes the host's starting revision to the isolated executor", async () => {
+    resetLeasesForTest();
+    const graph = makeScratchGraph({ prefix: "pin", seed: 1 });
+    const { mock, coordinator } = makeHarness();
+    const fake = installFakeExecutor(mock.events, { behavior: "accept-complete" });
+    const ectx = makeEventContext(graph.dir);
+    const commit = "a".repeat(40);
+    try {
+      graph.op(["update", graph.seededIds[0]!, "--set-metadata", "workgraph_start_commit=" + commit]);
+      await settle(mock, ectx.ctx);
+      await mock.flushEvents();
+      expect(fake.requests[0]?.workspace.baseRevision).toBe(commit);
+    } finally {
+      fake.uninstall();
+      await coordinator.teardown(ectx.ctx);
+      graph.cleanup();
+    }
+  });
+
   it("drains 5 seeded issues to workgraph_phase=reviewing with zero coordinator sendMessage", async () => {
     resetLeasesForTest();
     const graph = makeScratchGraph({ prefix: "coorddr", seed: 5 });

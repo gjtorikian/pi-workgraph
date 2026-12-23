@@ -1113,7 +1113,7 @@ export function registerPiSubagentsExecutor(
       // WHERE THE ROLE RUNS.
       //  - planner, plan_critic: the source checkout. The workflow's
       //    workspace is cut for the implementer, so none exists yet.
-      //  - implementer: ALWAYS a workgraph-owned worktree, cut from HEAD and
+      //  - implementer: ALWAYS a workgraph-owned worktree, cut from the pinned revision or HEAD and
       //    retained, whether or not finalization is configured. The core
       //    snapshots the work where it lives, so it must learn that path,
       //    and an upstream-owned worktree never reports one. This requires
@@ -1148,6 +1148,7 @@ export function registerPiSubagentsExecutor(
             msg.workspace.sourceWorkflowRunId ?? msg.workflowRunId,
             msg.issue.id,
             msg.role === "implementer",
+            msg.workspace.baseRevision,
           );
         } catch (error) {
           reject(

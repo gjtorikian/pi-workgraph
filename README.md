@@ -269,7 +269,7 @@ The limitations are:
   parks without a critique.
 - **It reads the source checkout.** The critic sees your working tree,
   uncommitted files included. An implementer in a worktree starts from the
-  committed HEAD, so a gap that exists only because a file is not committed
+  committed HEAD or a pinned revision, so a gap that exists only because a file is not committed
   yet is invisible to the critic.
 - **Closing Pi mid-critique** parks the plan without a critique. It is not
   retried.
@@ -659,6 +659,12 @@ review is `git diff <baseTree> <tree>`.
 | --------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | Not isolated (in-session: works in your checkout)   | A snapshot of the checkout, taken just before the implementer starts                         |
 | Isolated (the bridge: works in its own worktree)    | The `baseRevision` its completion reports                                                    |
+
+The pi-subagents bridge creates a new implementation worktree at HEAD by
+default. A host can set `workgraph_start_commit` on an issue to select a full
+commit ID already present in the local repository. The bridge checks the
+object type before creating the worktree. Retained worktrees keep their
+original base. The executor reports the actual base for verification.
 
 For in-session work the base therefore includes whatever you had
 uncommitted before the issue was claimed, and none of it is attributed to

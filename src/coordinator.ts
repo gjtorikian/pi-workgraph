@@ -351,6 +351,7 @@ import {
   WORKGRAPH_RESULT_TREE_KEY,
   WORKGRAPH_WORKFLOW_RUN_ID_KEY,
   WORKGRAPH_WORKFLOW_CLASS_KEY,
+  WORKGRAPH_START_COMMIT_KEY,
   WORKGRAPH_WORKSPACE_PATH_KEY,
 } from "./types.ts";
 import {
@@ -960,10 +961,13 @@ export function registerCoordinator(
    */
   function requestWorkspace(run: CoordinatorRun): RunRequestT["workspace"] {
     const tree = boundTreeOf(run);
+    // A host can pin a fresh isolated worktree to a local commit. This is
+    // only a starting point. The executor still reports the actual base.
+    const start = run.issue.metadata?.[WORKGRAPH_START_COMMIT_KEY];
     return {
       repoPath: run.cwd,
       ...sourceWorkspace(run.issue.metadata),
-      baseRevision: run.baseCommit ?? "",
+      baseRevision: run.baseCommit ?? (typeof start === "string" ? start : ""),
       requiresIsolation: false,
       ...(run.workspacePath !== undefined ? { path: run.workspacePath } : {}),
       ...(tree !== undefined && run.baseTree !== undefined

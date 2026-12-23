@@ -79,6 +79,7 @@ export function workflowWorkspace(
   workflowRunId: string,
   issueId: string,
   create: boolean,
+  startCommit?: string,
 ): WorkflowWorkspace {
   const root = git(repoPath, "rev-parse", "--show-toplevel");
   const common = commonDir(root);
@@ -114,6 +115,17 @@ export function workflowWorkspace(
       throw new WorkspaceConflict(
         "workflow has no implementation worktree to review or publish",
       );
+    // Only an exact commit object is a valid starting point. Never take
+    // a ref name, an option or a revision expression from issue metadata.
+    if (startCommit) {
+      let found = false;
+      if (/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(startCommit)) {
+        try {
+          found = git(root, "--no-replace-objects", "cat-file", "-t", startCommit) === "commit";
+        } catch { /* unavailable object */ }
+      }
+      if (!found) throw new WorkspaceConflict("the pinned workspace commit is unavailable");
+    }
     workspace = {
       repoPath: root,
       // The same key as the central store: all worktrees of one repository
@@ -122,7 +134,7 @@ export function workflowWorkspace(
       branch,
       // Start from committed history; the source index and working files stay
       // in their original checkout and are never copied into this worktree.
-      baseRevision: git(root, "rev-parse", "HEAD"),
+      baseRevision: startCommit || git(root, "rev-parse", "HEAD"),
     };
     mkdirSync(dir, { recursive: true });
     const tmp = `${file}.${process.pid}.tmp`;

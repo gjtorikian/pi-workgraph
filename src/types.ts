@@ -116,6 +116,8 @@ export const WORKGRAPH_PLAN_CRITIQUE_KEY = "workgraph_plan_critique";
 export const WORKGRAPH_DECISION_QUESTION_KEY = "workgraph_decision_question";
 /** The human's answer (workgraph_answer_decision); attached to every later run of the issue. */
 export const WORKGRAPH_DECISION_ANSWER_KEY = "workgraph_decision_answer";
+/** An optional full local commit ID for a new isolated implementation worktree. */
+export const WORKGRAPH_START_COMMIT_KEY = "workgraph_start_commit";
 
 /**
  * Tree-binding keys (`src/snapshot.ts`): where an issue's work lives and the
