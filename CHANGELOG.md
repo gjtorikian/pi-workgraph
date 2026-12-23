@@ -1,3 +1,15 @@
+## [0.8.0](https://github.com/gjtorikian/pi-workgraph/compare/v0.7.1...v0.8.0) (2026-12-23)
+
+### Features
+
+* **workspace:** Start worktrees at a pinned commit ([300bec3](https://github.com/gjtorikian/pi-workgraph/commit/300bec393299092b804055cd2177a588a7e4883e))
+* **usage:** Report model calls for each worker ([05d24a7](https://github.com/gjtorikian/pi-workgraph/commit/05d24a7514fbf9d1f2d91aaf832e6255d117e873))
+
+### Bug Fixes
+
+* **workspace:** Stop retrying checkout conflicts ([22b06ed](https://github.com/gjtorikian/pi-workgraph/commit/22b06edc399efc9cbb0449b9e1fb6fb4c94aafc0))
+
+
 ## [0.7.1](https://github.com/gjtorikian/pi-workgraph/compare/v0.7.0...v0.7.1) (2026-12-16)
 
 ### Bug Fixes
