@@ -64,6 +64,7 @@ import {
   addedLines,
   changedFiles,
   checkoutPaths,
+  guardChanges,
   treeOf,
   withWorktree,
 } from "../src/snapshot.ts";
@@ -366,6 +367,18 @@ describe("scope", () => {
 describe("what the guards read is frozen on the bar", () => {
   const issue = { id: "x-1", title: "t", metadata: { workgraph_risk_tier: "medium" } } as unknown as WorkIssue;
 
+  it("binds an optional merge parent at claim and restores it on recovery", () => {
+    const mergeParent = "a".repeat(40);
+    const plain = buildBar(issue, {});
+    const merged = buildBar({ ...issue, metadata: { ...issue.metadata, workgraph_merge_parent: mergeParent } }, {});
+    expect(merged.mergeParent).toBe(mergeParent);
+    expect(parseBar(JSON.parse(JSON.stringify(merged)))).toEqual(merged);
+    expect(barDifferences(plain, merged)).toEqual(["mergeParent"]);
+    expect(barDigest(merged)).not.toEqual(barDigest(plain));
+    expect(parseBar({ ...plain, mergeParent: "origin/main" })).toBeUndefined();
+    expect(buildBar({ ...issue, metadata: { workgraph_merge_parent: "main" } }, {})).toEqual(plain);
+  });
+
   it("carries setup, testGlobs and the plan's paths, and leaves a bar without them as it was", () => {
     const plain = buildBar(issue, {});
     expect(plain).not.toHaveProperty("setup");
@@ -417,6 +430,37 @@ describe("reading the diff between two trees", () => {
   const TEST_BODY = `it("adds", () => {\n  expect(add(1, 2)).toBe(3);\n});\n`;
   const weakened = (t: { repo: ScratchRepo; base: string; tree: string }) =>
     weakenedTests(t.repo.dir, t.base, t.tree, DEFAULT_TEST_GLOBS);
+
+  it("ignores inherited test deletions only for a pinned merge and still flags local deletions", () => {
+    const repo = makeScratchRepo({ prefix: "dgmerge" });
+    try {
+      writeIn(repo, "upstream.test.ts", TEST_BODY);
+      writeIn(repo, "local.test.ts", TEST_BODY);
+      const fork = commitAll(repo, "fork");
+      repo.git("rm", "upstream.test.ts");
+      const incoming = commitAll(repo, "upstream removes a test");
+      repo.git("checkout", "-q", "-b", "feature", fork);
+      writeIn(repo, "impl.ts", "export {};\n");
+      const head = commitAll(repo, "feature");
+      const base = repo.git("rev-parse", "HEAD^{tree}");
+      repo.git("-c", "user.name=Test", "-c", "user.email=test@example.com",
+        "merge", "--no-ff", "--no-commit", incoming);
+      const tree = treeOf(repo.dir);
+      expect(guardChanges(repo.dir, base, tree, incoming)).toEqual([]);
+      for (const pin of [undefined, head, "main"]) {
+        expect(guardChanges(repo.dir, base, tree, pin)).toEqual(changedFiles(repo.dir, base, tree));
+      }
+      repo.git("rm", "local.test.ts");
+      const edited = treeOf(repo.dir);
+      const changes = guardChanges(repo.dir, base, edited, incoming);
+      expect(weakenedTests(repo.dir, base, edited, DEFAULT_TEST_GLOBS, changes))
+        .toMatchObject({ result: "violation", files: ["local.test.ts"] });
+      repo.git("merge", "--abort");
+      expect(guardChanges(repo.dir, base, tree, incoming)).toEqual(changedFiles(repo.dir, base, tree));
+    } finally {
+      repo.cleanup();
+    }
+  });
 
   it("a deleted test file is a violation", () => {
     const t = trees("dgdel", { "src/a.test.ts": TEST_BODY, "src/a.ts": "export {};\n" }, (repo) =>

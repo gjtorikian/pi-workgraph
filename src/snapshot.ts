@@ -249,6 +249,44 @@ export function treeOfCommit(path: string, commit: string): string {
 }
 
 /**
+ * Keep the proof bound to the original base. A merge may bring thousands
+ * of unrelated upstream edits into that diff. Exclude a path only when the
+ * original branch left it alone AND the result exactly matches upstream.
+ * Renames keep both paths together. Missing or ambiguous ancestry, moved
+ * HEAD or a different merge in progress all retain the full diff.
+ */
+export function guardChanges(
+  path: string,
+  baseTree: string,
+  tree: string,
+  mergeParent?: string,
+): ChangedFile[] {
+  const changes = changedFiles(path, baseTree, tree);
+  if (!mergeParent || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(mergeParent)) return changes;
+  try {
+    if (
+      git(path, ["rev-parse", "--verify", "MERGE_HEAD"]) !== mergeParent ||
+      treeOfCommit(path, "HEAD") !== baseTree
+    ) return changes;
+    const fork = git(path, ["merge-base", "--all", "HEAD", mergeParent]);
+    if (!fork || fork.includes("\n")) return changes;
+    const touched = new Set<string>();
+    for (const file of [
+      ...changedFiles(path, treeOfCommit(path, fork), baseTree),
+      ...changedFiles(path, treeOfCommit(path, mergeParent), tree),
+    ]) {
+      touched.add(file.path);
+      if (file.oldPath !== undefined) touched.add(file.oldPath);
+    }
+    return changes.filter(
+      (file) => touched.has(file.path) || (file.oldPath !== undefined && touched.has(file.oldPath)),
+    );
+  } catch {
+    return changes;
+  }
+}
+
+/**
  * The paths that differ between two trees, renames detected. A type change
  * (file to symlink) reports as `M`.
  */

@@ -118,6 +118,8 @@ export const WORKGRAPH_DECISION_QUESTION_KEY = "workgraph_decision_question";
 export const WORKGRAPH_DECISION_ANSWER_KEY = "workgraph_decision_answer";
 /** An optional full local commit ID for a new isolated implementation worktree. */
 export const WORKGRAPH_START_COMMIT_KEY = "workgraph_start_commit";
+/** Optional pinned second parent for an in-progress merge in the worktree. */
+export const WORKGRAPH_MERGE_PARENT_KEY = "workgraph_merge_parent";
 
 /**
  * Tree-binding keys (`src/snapshot.ts`): where an issue's work lives and the

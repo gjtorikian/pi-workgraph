@@ -292,7 +292,7 @@ import {
 } from "./recovery.ts";
 import {
   anchorTree,
-  changedFiles,
+  guardChanges,
   checkoutPaths,
   fileAt,
   isGitWorkspace,
@@ -2056,7 +2056,7 @@ export function registerCoordinator(
       blind = `there is no result tree to compare with a base (${why})`;
     } else {
       try {
-        changed = changedFiles(repo, baseTree, tree);
+        changed = guardChanges(repo, baseTree, tree, run.bar.mergeParent);
       } catch (e) {
         blind = `the diff could not be read: ${gitFailure(repo, e)}`;
       }

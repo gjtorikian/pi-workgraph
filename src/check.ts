@@ -48,7 +48,7 @@ import {
   type RiskTier,
 } from "./policy.ts";
 import { workspaceEnv } from "./snapshot.ts";
-import type { WorkIssue } from "./types.ts";
+import { WORKGRAPH_MERGE_PARENT_KEY, type WorkIssue } from "./types.ts";
 
 /** A check to run: the command text and how long it may take. */
 export interface CheckSpec {
@@ -584,6 +584,12 @@ export interface Bar {
    * plan names no file path.
    */
   planTargets?: string[];
+  /** Incoming commit whose unchanged upstream edits the diff guards exclude. */
+  mergeParent?: string;
+}
+
+function isCommitId(value: unknown): value is string {
+  return typeof value === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value);
 }
 
 /**
@@ -604,6 +610,7 @@ export function buildBar(
   const criteria = issue.acceptance_criteria;
   const setup = config.check?.setup;
   const testGlobs = config.check?.testGlobs;
+  const mergeParent = issue.metadata?.[WORKGRAPH_MERGE_PARENT_KEY];
   return {
     riskTier: effectiveTier(tier),
     // A copy: the defaults are shared objects, and a bar must not change
@@ -624,6 +631,7 @@ export function buildBar(
       ? { testGlobs: [...testGlobs] }
       : {}),
     ...(planTargets !== undefined ? { planTargets: [...planTargets] } : {}),
+    ...(isCommitId(mergeParent) ? { mergeParent } : {}),
   };
 }
 
@@ -665,6 +673,7 @@ export function barDifferences(frozen: Bar, current: Bar): string[] {
   }
   if (differs(frozen.setup, current.setup)) fields.push("setup");
   if (differs(frozen.testGlobs, current.testGlobs)) fields.push("testGlobs");
+  if (differs(frozen.mergeParent, current.mergeParent)) fields.push("mergeParent");
   if (differs(frozen.planTargets, current.planTargets)) {
     fields.push("planTargets");
   }
@@ -749,6 +758,7 @@ export function parseBar(raw: unknown): Bar | undefined {
   const testGlobs = strings(value.testGlobs);
   const planTargets = strings(value.planTargets);
   if (testGlobs === null || planTargets === null) return undefined;
+  if (value.mergeParent !== undefined && !isCommitId(value.mergeParent)) return undefined;
   if (value.setup !== undefined && typeof value.setup !== "string") {
     return undefined;
   }
@@ -777,5 +787,6 @@ export function parseBar(raw: unknown): Bar | undefined {
       : {}),
     ...(testGlobs !== undefined && testGlobs.length > 0 ? { testGlobs } : {}),
     ...(planTargets !== undefined ? { planTargets } : {}),
+    ...(value.mergeParent !== undefined ? { mergeParent: value.mergeParent } : {}),
   };
 }

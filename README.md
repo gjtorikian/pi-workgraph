@@ -666,6 +666,13 @@ commit ID already present in the local repository. The bridge checks the
 object type before creating the worktree. Retained worktrees keep their
 original base. The executor reports the actual base for verification.
 
+For a local merge, a host can also pin the incoming commit in
+`workgraph_merge_parent`. The coordinator freezes that ID at claim. When
+`MERGE_HEAD` matches, the diff guards skip upstream changes only on paths
+the original branch left untouched and the result took unchanged from
+upstream. The check and independent review still cover the complete result
+tree. Ordinary tasks and mismatched merges retain the full diff.
+
 For in-session work the base therefore includes whatever you had
 uncommitted before the issue was claimed, and none of it is attributed to
 the issue. The base belongs to one workspace path and is kept for as long
